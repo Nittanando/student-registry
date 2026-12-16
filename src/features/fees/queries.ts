@@ -199,3 +199,16 @@ export async function listOverdueAccounts(limit = 5, today = new Date()): Promis
     LIMIT ${limit}`;
   return rows.map((r) => ({ ...r, outstanding: toMinor(r.outstanding) }));
 }
+
+/**
+ * Students of one programme that currently have a fee hold (balance above zero after the due date),
+ * as `student_ref_id -> outstanding pence`. Voided payments never count.
+ */
+export async function getOverdueBalances(programmeId: string, today = new Date()): Promise<Map<string, number>> {
+  const rows = await prisma.$queryRaw<{ student_ref_id: string; outstanding: string }[]>`
+    SELECT a.student_ref_id, (a.total_amount - a.paid)::text AS outstanding
+    FROM (${accounts}) a
+    WHERE a.total_amount > a.paid AND a.due_date < ${dateOnly(today)}::date
+      AND a.programme_code = (SELECT code FROM programmes WHERE id = ${programmeId})`;
+  return new Map(rows.map((r) => [r.student_ref_id, toMinor(r.outstanding)]));
+}

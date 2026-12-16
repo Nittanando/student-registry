@@ -90,6 +90,13 @@ A focused web application designed to manage the core daily operations of a univ
 * **Controlled Visibility:** Students can only view grades and classifications once their results have been explicitly published.
 * **Upsert & Edit:** Grades are upserted on `[student_ref_id, assessment_id]`. Staff can edit score, publish/withhold status and `withhold_reason`, **including after publication**; `updated_by` records who changed it.
 
+* **Implementation notes (marksheet screen):**
+  * Classification is always derived on the server from the score; any client value is ignored. Scores must be whole numbers `0–100`.
+  * **Fee hold** = outstanding balance above zero after the due date (active payments only). Publishing for such a student needs an explicit confirmation tick; withholding never does. A published result clears its `withhold_reason`.
+  * **Bulk Publish Eligible** publishes only graded, withheld results that have **no withhold reason** (a reason means staff withheld it on purpose) for students **without a fee hold** who are still on the marksheet. The button count uses the same rule. It is safe to repeat.
+  * The marksheet lists students of the assessment's programme who are `ENROLLED`/`COMPLETED`, plus anyone (e.g. deferred or withdrawn) who already submitted or was graded, so existing work never disappears.
+  * URL params: `assessment_id`, `programme_id`, `classification`, `is_published=true|false`, `search`, `fee_hold=1`, `page`, `limit`, `drawer=grade&id=<student>`.
+
 ---
 
 ## Domain Rules & Edge-Case Handling
@@ -123,7 +130,7 @@ A focused web application designed to manage the core daily operations of a univ
 | 5 | `sms_registry_student_directory` | `/staff/students` | ☑ |
 | 6 | `sms_registry_fees_payments` | `/staff/fees` | ☑ |
 | 7 | `sms_registry_assessments_submissions` | `/staff/assessments` | ☑ |
-| 8 | `sms_registry_marksheet_grades` | `/staff/marksheet` | ☐ |
+| 8 | `sms_registry_marksheet_grades` | `/staff/marksheet` | ☑ |
 | 9 | `sms_student_portal_overview` | `/student` | ☐ |
 | 10 | `sms_student_portal_fees_payments` | `/student/fees` | ☐ |
 | 11 | `sms_student_portal_assessments` | `/student/assessments` | ☐ |
