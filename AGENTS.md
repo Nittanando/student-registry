@@ -23,7 +23,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 Read `project-documentation.md` first. It is the spec. Do not contradict it; if it is wrong or unclear, say so in the PR instead of silently deviating.
 
 ## Commands
-- `npm run typecheck` · `npm run lint` · `npm run test` · `npm run build` — all four must pass before opening a PR.
+- `npm run verify` runs everything CI runs (`prisma validate`, typecheck, lint, test, build). It must pass before opening a PR, and the `pre-push` hook runs it automatically. (Also available individually: `npm run typecheck` · `lint` · `test` · `build`.)
 - `npm run db:migrate` (dev DB only) · `npm run db:seed`
 - `npm run test:e2e` (Playwright)
 

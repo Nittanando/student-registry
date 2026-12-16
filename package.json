@@ -12,7 +12,8 @@
     "test:e2e": "playwright test",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "verify": "prisma validate && npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
