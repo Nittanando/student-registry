@@ -146,11 +146,49 @@ export interface MyAssessment {
   is_open: boolean;
   status: SubmissionStatus;
   submission: null | { id: string; file_name: string; submitted_at: Date; is_late: boolean };
+  /** Mirrors the service rules: ENROLLED only; replace until the deadline; a first late submission is allowed. */
+  can_submit: boolean;
+}
+
+const submissionSelect = { id: true, file_name: true, submitted_at: true, is_late: true } as const;
+
+function toMyAssessment(
+  a: { id: string; title: string; module: string; deadline: Date; submissions: { id: string; file_name: string; submitted_at: Date; is_late: boolean }[] },
+  student: { enrolment_status: string },
+  now: Date,
+): MyAssessment {
+  const m = splitModule(a.module);
+  const sub = a.submissions[0] ?? null;
+  const is_open = a.deadline > now;
+  return {
+    id: a.id,
+    module_code: m.code,
+    module_name: m.name,
+    title: a.title,
+    deadline: a.deadline,
+    is_open,
+    status: mySubmissionStatus(sub),
+    submission: sub,
+    can_submit: student.enrolment_status === "ENROLLED" && (sub === null || is_open),
+  };
+}
+
+/** One assessment of the student's own programme (for the submit drawer), or null. */
+export async function getMyAssessment(
+  student: { id: string; programme_id: string; enrolment_status: string },
+  assessmentId: string,
+  now = new Date(),
+): Promise<MyAssessment | null> {
+  const a = await prisma.assessment.findFirst({
+    where: { id: assessmentId, programme_id: student.programme_id, is_active: true },
+    select: { id: true, title: true, module: true, deadline: true, submissions: { where: { student_ref_id: student.id, is_active: true }, select: submissionSelect, take: 1 } },
+  });
+  return a ? toMyAssessment(a, student, now) : null;
 }
 
 /** Active assessments of the student's own programme, with the student's own submission (if any). */
 export async function getMyAssessments(
-  student: { id: string; programme_id: string },
+  student: { id: string; programme_id: string; enrolment_status: string },
   q: MyAssessmentsQuery,
   now = new Date(),
 ): Promise<Paginated<MyAssessment>> {
@@ -158,6 +196,7 @@ export async function getMyAssessments(
     programme_id: student.programme_id,
     is_active: true,
     ...(q.status === "OPEN" ? { deadline: { gt: now } } : q.status === "PAST_DEADLINE" ? { deadline: { lte: now } } : {}),
+    ...(q.status === "SUBMITTED" ? { submissions: { some: { student_ref_id: student.id, is_active: true } } } : {}),
     ...(q.search ? { OR: [{ title: { contains: q.search, mode: "insensitive" } }, { module: { contains: q.search, mode: "insensitive" } }] } : {}),
   };
   const [total, rows] = await Promise.all([
@@ -171,16 +210,12 @@ export async function getMyAssessments(
         title: true,
         module: true,
         deadline: true,
-        submissions: { where: { student_ref_id: student.id, is_active: true }, select: { id: true, file_name: true, submitted_at: true, is_late: true }, take: 1 },
+        submissions: { where: { student_ref_id: student.id, is_active: true }, select: submissionSelect, take: 1 },
       },
     }),
   ]);
   return buildPage(
-    rows.map((a) => {
-      const m = splitModule(a.module);
-      const sub = a.submissions[0] ?? null;
-      return { id: a.id, module_code: m.code, module_name: m.name, title: a.title, deadline: a.deadline, is_open: a.deadline > now, status: mySubmissionStatus(sub), submission: sub };
-    }),
+    rows.map((a) => toMyAssessment(a, student, now)),
     total,
     q,
   );

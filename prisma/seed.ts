@@ -5,6 +5,9 @@
  *   npx prisma db seed
  */
 import "dotenv/config";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import path from "node:path";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
@@ -77,6 +80,103 @@ async function seedStudent(opts: {
       });
     }
   }
+}
+
+const DAY = 86_400_000;
+
+/** A tiny but real, valid one-page PDF, so seeded submissions are genuine downloadable files. */
+function samplePdf(title: string): Buffer {
+  const text = title.replace(/[()\\]/g, "");
+  const stream = `BT /F1 18 Tf 72 720 Td (${text}) Tj ET`;
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let out = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objs.forEach((o, i) => {
+    offsets.push(out.length);
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+}
+
+const classify = (score: number) => (score >= 70 ? "DISTINCTION" : score >= 60 ? "MERIT" : score >= 40 ? "PASS" : "FAIL") as "DISTINCTION" | "MERIT" | "PASS" | "FAIL";
+
+interface DemoAssessment {
+  module: string;
+  title: string;
+  programme: string;
+  /** Days from now (negative = already past). Only used when the assessment is first created. */
+  days: number;
+  work?: { student_id: string; late?: boolean; file_name: string };
+  grade?: { student_id: string; score: number; published: boolean; reason?: string };
+}
+
+const DEMO_ASSESSMENTS: DemoAssessment[] = [
+  // David Chen (BSC-CS, fees fully paid)
+  { module: "CS100 - Programming Fundamentals", title: "Final Project", programme: "BSC-CS", days: -45, work: { student_id: "SMS-2026-0001", file_name: "david_chen_cs100_project.pdf" }, grade: { student_id: "SMS-2026-0001", score: 91, published: true } },
+  { module: "CS101 - Database Systems", title: "Coursework 1", programme: "BSC-CS", days: -30, work: { student_id: "SMS-2026-0001", file_name: "david_chen_cs101_cw1.pdf" }, grade: { student_id: "SMS-2026-0001", score: 85, published: true } },
+  { module: "CS103 - Operating Systems", title: "Lab 2", programme: "BSC-CS", days: -20, work: { student_id: "SMS-2026-0001", file_name: "david_chen_cs103_lab2.pdf" }, grade: { student_id: "SMS-2026-0001", score: 68, published: true } },
+  { module: "CS105 - Computer Networks", title: "Network Report", programme: "BSC-CS", days: -10, work: { student_id: "SMS-2026-0001", late: true, file_name: "david_chen_cs105_report.pdf" }, grade: { student_id: "SMS-2026-0001", score: 45, published: false, reason: "Awaiting moderation" } },
+  { module: "CS102 - Algorithms & Complexity", title: "Complexity Analysis", programme: "BSC-CS", days: 4 },
+  { module: "CS104 - Graph Theory", title: "Problem Set 2: Graph Algorithms", programme: "BSC-CS", days: 8 },
+  // Priya Nair (BSC-SE, overdue balance: her results are held)
+  { module: "SE201 - Software Testing", title: "Testing Coursework", programme: "BSC-SE", days: -25, work: { student_id: "SMS-2026-0002", file_name: "priya_nair_se201_coursework.pdf" }, grade: { student_id: "SMS-2026-0002", score: 72, published: false, reason: "Withheld due to overdue tuition balance" } },
+  { module: "SE202 - Agile Practice", title: "Sprint Report", programme: "BSC-SE", days: -12, work: { student_id: "SMS-2026-0002", late: true, file_name: "priya_nair_se202_sprint.pdf" }, grade: { student_id: "SMS-2026-0002", score: 38, published: false, reason: "Withheld due to overdue tuition balance" } },
+  { module: "SE203 - Design Patterns", title: "Pattern Catalogue", programme: "BSC-SE", days: 6 },
+];
+
+async function seedAssessments(programmes: Record<string, string>) {
+  const dir = path.resolve(process.env.UPLOAD_DIR || "./uploads");
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  let files = 0;
+  for (const d of DEMO_ASSESSMENTS) {
+    // No natural unique key: find by programme + module + title, and create only when missing.
+    let a = await prisma.assessment.findFirst({ where: { programme_id: programmes[d.programme], module: d.module, title: d.title } });
+    if (!a) {
+      a = await prisma.assessment.create({
+        data: { programme_id: programmes[d.programme], module: d.module, title: d.title, deadline: new Date(now + d.days * DAY) },
+      });
+    }
+    const idOf = async (sid: string) => (await prisma.student.findUniqueOrThrow({ where: { student_id: sid }, select: { id: true } })).id;
+    if (d.work) {
+      const student_ref_id = await idOf(d.work.student_id);
+      const existing = await prisma.submission.findUnique({ where: { student_ref_id_assessment_id: { student_ref_id, assessment_id: a.id } } });
+      if (!existing) {
+        const stored = `${randomUUID()}.pdf`;
+        writeFileSync(path.join(dir, stored), samplePdf(`${d.module} - ${d.title}`), { mode: 0o600, flag: "wx" });
+        files++;
+        await prisma.submission.create({
+          data: {
+            student_ref_id,
+            assessment_id: a.id,
+            file_name: d.work.file_name,
+            stored_path: stored,
+            is_late: d.work.late === true,
+            submitted_at: new Date(a.deadline.getTime() + (d.work.late ? 3 * 3_600_000 : -2 * DAY)),
+          },
+        });
+      }
+    }
+    if (d.grade) {
+      const student_ref_id = await idOf(d.grade.student_id);
+      const data = { score: d.grade.score, classification: classify(d.grade.score), is_published: d.grade.published, withhold_reason: d.grade.published ? null : (d.grade.reason ?? null) };
+      await prisma.grade.upsert({
+        where: { student_ref_id_assessment_id: { student_ref_id, assessment_id: a.id } },
+        update: {},
+        create: { student_ref_id, assessment_id: a.id, ...data },
+      });
+    }
+  }
+  return { assessments: DEMO_ASSESSMENTS.length, files };
 }
 
 async function main() {
@@ -155,7 +255,9 @@ async function main() {
     create: { academic_year: 2026, last_sequence: 2 },
   });
 
-  console.log("Seeded: 4 programmes, 1 staff, 2 active students, 1 pending, 1 rejected.");
+  const demo = await seedAssessments(programmes);
+
+  console.log(`Seeded: 4 programmes, 1 staff, 2 active students, 1 pending, 1 rejected, ${demo.assessments} assessments (${demo.files} new files in ${process.env.UPLOAD_DIR || "./uploads"}).`);
 }
 
 main()

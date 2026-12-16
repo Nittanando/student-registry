@@ -115,8 +115,7 @@ test("assessments: own programme only, own submission with an authenticated down
   await expect(list).not.toContainText(`E2E Portal Other ${RUN}`);
   await expect(list).not.toContainText("david-secret.pdf");
   const row = page.getByRole("row", { name: new RegExp(`E2E Portal Mine ${RUN}`) });
-  await expect(row).toContainText("Open");
-  await expect(row).toContainText("On Time");
+  await expect(row).toContainText("Submitted On Time");
   await expect(row).toContainText("Due in");
 
   // the download link works for the owner...

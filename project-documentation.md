@@ -103,6 +103,9 @@ A focused web application designed to manage the core daily operations of a univ
 * **Ownership comes from the session, never from the URL.** Every student query takes the signed-in student's primary key; there is no `student_id` parameter anywhere, and tampered params are ignored.
 * **Fees:** students see only **active** payments ("Verified"). Voided payments and their staff-only reasons are never sent to the student. The mockup's term filter is replaced by a reference-number search (the data model has no terms).
 * **Marksheet:** only `is_published` grades are selected; a withheld grade's score, title and reason are never read. The student only sees how many results are withheld. The mockup's academic-year filter is omitted (assessments have no academic year). The date column is labelled "Last Updated" because `Grade` has no `published_at`.
+* **Upload (`/student/assessments?drawer=submit&id=<assessment>`):** the student is always the signed-in one; the only identifier taken from the form is the assessment, which the service checks belongs to the student's programme. `File.size` is checked before the file is read, then the real bytes are validated (PDF / DOCX). Replace until the deadline; a first submission after the deadline is accepted and marked late; an existing submission is final after the deadline.
+* **Body size limit:** Server Actions default to a 1 MB request body, so `next.config.ts` sets `experimental.serverActions.bodySizeLimit` to `MAX_FILE_SIZE_MB + 1` MB (default 11 MB; the extra MB covers multipart overhead). The limit applies to every Server Action, not just uploads; all of them require a signed-in session.
+* **Seed:** adds 8 demo assessments, 6 real sample PDFs written to `UPLOAD_DIR`, and 6 grades (David: three published, one withheld; Priya: two withheld for the fee hold). Re-running the seed creates nothing twice.
 * **Overview:** "Action Required" lists open assessments of the student's own programme that they have not yet submitted for.
 
 ---
@@ -141,7 +144,7 @@ A focused web application designed to manage the core daily operations of a univ
 | 8 | `sms_registry_marksheet_grades` | `/staff/marksheet` | ☑ |
 | 9 | `sms_student_portal_overview` | `/student` | ☑ |
 | 10 | `sms_student_portal_fees_payments` | `/student/fees` | ☑ |
-| 11 | `sms_student_portal_assessments` | `/student/assessments` | ◐ list and download done; upload follows |
+| 11 | `sms_student_portal_assessments` | `/student/assessments` | ☑ |
 | 12 | `sms_student_portal_my_marksheet` | `/student/marksheet` | ☑ |
 
 ---

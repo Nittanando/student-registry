@@ -89,8 +89,8 @@ export default async function StudentHome() {
                     </span>
                     <span className="truncate text-[13px] font-medium">{a.title}</span>
                   </div>
-                  <Link href="/student/assessments" className="shrink-0 rounded-md border border-hairline px-2.5 py-1.5 text-xs transition-colors hover:bg-subtle focus-visible:ring-2 focus-visible:ring-focus">
-                    View
+                  <Link href={`/student/assessments?drawer=submit&id=${a.id}`} aria-label={`Upload ${a.title}`} className="shrink-0 rounded-md border border-hairline px-2.5 py-1.5 text-xs transition-colors hover:bg-subtle focus-visible:ring-2 focus-visible:ring-focus">
+                    Upload Submission
                   </Link>
                 </li>
               ))}
