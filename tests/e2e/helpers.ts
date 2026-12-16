@@ -145,3 +145,18 @@ export async function createActiveStudent(opts: { email: string; full_name: stri
     );
   });
 }
+
+/** Inserts (or replaces) a grade for an approved student (by SMS ID). */
+export async function createGrade(opts: { student_id: string; assessment_id: string; score: number; is_published: boolean; withhold_reason?: string }) {
+  await withDb(async (p) => {
+    const cls = opts.score >= 70 ? "DISTINCTION" : opts.score >= 60 ? "MERIT" : opts.score >= 40 ? "PASS" : "FAIL";
+    await p.query(
+      `INSERT INTO grades (id, student_ref_id, assessment_id, score, classification, is_published, withhold_reason, is_active, created_at, updated_at)
+       SELECT gen_random_uuid()::text, s.id, $2, $3, $4::"GradeClassification", $5, $6, true, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+       FROM students s WHERE s.student_id = $1
+       ON CONFLICT (student_ref_id, assessment_id) DO UPDATE SET score = EXCLUDED.score, classification = EXCLUDED.classification,
+         is_published = EXCLUDED.is_published, withhold_reason = EXCLUDED.withhold_reason, updated_at = now() AT TIME ZONE 'UTC'`,
+      [opts.student_id, opts.assessment_id, opts.score, cls, opts.is_published, opts.withhold_reason ?? null],
+    );
+  });
+}
