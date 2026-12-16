@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { paginationSchema } from "@/shared/lib/pagination";
 import {
   PASSWORD_MAX_LENGTH,
   isPlausibleDateOfBirth,
@@ -53,3 +54,31 @@ export function fieldErrors(error: z.ZodError): Record<string, string> {
   }
   return out;
 }
+
+// ───────────── Approval queue (/staff/approvals) ─────────────
+
+const blankToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+
+/** URL params for the queue. Garbage values fall back to defaults instead of throwing. */
+export const approvalsQuerySchema = paginationSchema.extend({
+  account_status: z.enum(["PENDING", "REJECTED"]).catch("PENDING").default("PENDING"),
+  programme_id: z.preprocess(blankToUndefined, z.string().max(64).optional().catch(undefined)),
+  /** Right-hand drawer state: `?drawer=view&id=<user_id>`. */
+  drawer: z.enum(["view"]).optional().catch(undefined),
+  id: z.string().max(64).optional().catch(undefined),
+  notice: z.enum(["approved", "rejected", "already_processed"]).optional().catch(undefined),
+  sid: z.string().max(32).optional().catch(undefined),
+});
+export type ApprovalsQuery = z.infer<typeof approvalsQuerySchema>;
+
+export const REJECTION_REASON_MAX = 500;
+
+export const decisionSchema = z.object({
+  user_id: z.string().trim().min(1).max(64),
+  return_to: z.string().max(2000).default("/staff/approvals"),
+  reason: z
+    .string()
+    .trim()
+    .max(REJECTION_REASON_MAX, `Reason must be at most ${REJECTION_REASON_MAX} characters.`)
+    .optional(),
+});

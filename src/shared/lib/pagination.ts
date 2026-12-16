@@ -61,3 +61,10 @@ export function buildPage<T>(
 export function totalPages(meta: Pick<PageMeta, "total_count" | "limit">): number {
   return Math.max(1, Math.ceil(meta.total_count / meta.limit));
 }
+
+/** Up to `size` page numbers centred on the current page, clamped to 1..pages. */
+export function pageWindow(page: number, pages: number, size = 5): number[] {
+  const start = Math.max(1, Math.min(page - Math.floor(size / 2), pages - size + 1));
+  const end = Math.min(pages, start + size - 1);
+  return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+}
