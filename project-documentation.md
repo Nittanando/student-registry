@@ -57,6 +57,8 @@ A focused web application designed to manage the core daily operations of a univ
 * **Real-Time Balances:** Dynamically calculates total billed, total paid, and outstanding balance. **Only payments with `is_active = true` are counted** for balances, overpayment checks and overdue flags.
 * **Append-Only Ledger:** Payments cannot be edited or hard-deleted in the UI. Corrections use a staff-only **Void Payment** action in the payment drawer that requires a reason and sets `is_active = false`, `void_reason`, `voided_at` and `updated_by`. `reference_number` stays unique even for voided payments, so a reference can never be reused. Voiding can flip an account back to overdue.
 * **Programmes:** Seed-only via `prisma/seed.ts`; there is no programme CRUD UI.
+* **Recording a payment:** amount (positive, at most 2 decimals), payment date (not in the future) and a unique reference. The fee account row is locked while the balance is checked, so simultaneous payments can never overpay. The mockup's free-text *Notes* field is not implemented: the spec's `Payment` model has no such column.
+* **Ledger filters:** one status select (`All`, `Overdue only`, `Unpaid`, `Partial`, `Paid`). `Overdue only` is sent as `payment_status=OVERDUE` and is equivalent to `overdue_only=true`. Money is calculated in integer pence, so totals never drift.
 * **Overdue Flagging:** Highlights accounts on the Registry dashboard when `outstanding_balance > 0` and the fee `due_date` has passed.
 
 ### 4. Assessment Submission
@@ -113,7 +115,7 @@ A focused web application designed to manage the core daily operations of a univ
 | 3 | `sms_registry_staff_command_dashboard` | `/staff` | ☐ |
 | 4 | `sms_registry_pending_approvals` | `/staff/approvals` | ☑ |
 | 5 | `sms_registry_student_directory` | `/staff/students` | ☑ |
-| 6 | `sms_registry_fees_payments` | `/staff/fees` | ☐ |
+| 6 | `sms_registry_fees_payments` | `/staff/fees` | ☑ |
 | 7 | `sms_registry_assessments_submissions` | `/staff/assessments` | ☐ |
 | 8 | `sms_registry_marksheet_grades` | `/staff/marksheet` | ☐ |
 | 9 | `sms_student_portal_overview` | `/student` | ☐ |

@@ -55,6 +55,8 @@ export default async function StudentsPage({ searchParams }: PageProps<"/staff/s
     limit: q.limit !== 10 ? String(q.limit) : undefined,
   };
   const closeHref = buildHref(PATH, listParams);
+  // With a drawer open the table is narrow, so low-value columns step aside.
+  const hide = q.drawer ? "hidden" : "";
   const returnTo = buildHref(PATH, listParams, { drawer: "view", id: selected?.id });
   const createHref = buildHref(PATH, listParams, { drawer: "create", id: undefined });
 
@@ -133,18 +135,17 @@ export default async function StudentsPage({ searchParams }: PageProps<"/staff/s
                 <TH>Student ID</TH>
                 <TH>Student</TH>
                 <TH>Prog.</TH>
-                <TH>Year</TH>
+                <TH className={hide}>Year</TH>
                 <TH>Status</TH>
-                <TH className="text-right">Billed</TH>
+                <TH className={cn("text-right", hide)}>Billed</TH>
                 <TH className="text-right">Paid</TH>
                 <TH className="text-right">Outstanding</TH>
-                <TH className="text-right">Actions</TH>
               </TR>
             </THead>
             <TBody>
               {list.data.length === 0 ? (
                 <TR className="hover:bg-transparent">
-                  <TD colSpan={9} className="py-12 text-center text-muted">
+                  <TD colSpan={8} className="py-12 text-center text-muted">
                     {q.search || q.programme_id || q.academic_year || q.enrolment_status
                       ? "No students match these filters."
                       : "No students yet. Enrol one to get started."}
@@ -156,16 +157,22 @@ export default async function StudentsPage({ searchParams }: PageProps<"/staff/s
                     <TD className="num whitespace-nowrap">{s.student_id}</TD>
                     <TD className="min-w-48">
                       <div className="flex flex-col">
-                        <span className="font-medium">{s.full_name}</span>
+                        <Link
+                          href={buildHref(PATH, listParams, { drawer: "view", id: s.id })}
+                          aria-label={`View ${s.full_name}`}
+                          className="font-medium underline-offset-4 hover:underline focus-visible:underline"
+                        >
+                          {s.full_name}
+                        </Link>
                         <span className="num text-xs text-muted">{s.email}</span>
                       </div>
                     </TD>
                     <TD className="num whitespace-nowrap">{s.programme.code}</TD>
-                    <TD className="num whitespace-nowrap text-muted">{academicYearLabel(s.academic_year)}</TD>
+                    <TD className={cn("num whitespace-nowrap text-muted", hide)}>{academicYearLabel(s.academic_year)}</TD>
                     <TD>
                       <Badge tone={STATUS_TONE[s.enrolment_status]}>{STATUS_LABEL[s.enrolment_status]}</Badge>
                     </TD>
-                    <TD className="num whitespace-nowrap text-right">{s.fees ? money(s.fees.billed) : "—"}</TD>
+                    <TD className={cn("num whitespace-nowrap text-right", hide)}>{s.fees ? money(s.fees.billed) : "—"}</TD>
                     <TD className="num whitespace-nowrap text-right">{s.fees ? money(s.fees.paid) : "—"}</TD>
                     <TD
                       className={cn(
@@ -174,13 +181,6 @@ export default async function StudentsPage({ searchParams }: PageProps<"/staff/s
                       )}
                     >
                       {s.fees ? money(s.fees.outstanding) : "—"}
-                    </TD>
-                    <TD className="text-right">
-                      <Button asChild variant="secondary" size="sm">
-                        <Link href={buildHref(PATH, listParams, { drawer: "view", id: s.id })} aria-label={`View ${s.full_name}`}>
-                          View
-                        </Link>
-                      </Button>
                     </TD>
                   </TR>
                 ))
