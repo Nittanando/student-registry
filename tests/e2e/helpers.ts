@@ -1,4 +1,7 @@
 import bcrypt from "bcryptjs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import pg from "pg";
 
 function pool() {
@@ -83,8 +86,40 @@ export async function createAssessment(opts: { title: string; module: string; pr
   });
 }
 
+const uploadDir = () => path.resolve(process.env.UPLOAD_DIR || "./uploads");
+
+/** Inserts a submission for an approved student (by SMS ID) with a REAL file on disk. Returns the submission id. */
+export async function createSubmission(opts: {
+  student_id: string;
+  assessment_id: string;
+  file_name: string;
+  content?: string;
+  is_late?: boolean;
+  /** Minutes after the assessment deadline (negative = before). */
+  minutes_after_deadline?: number;
+}) {
+  const stored = `${randomUUID()}.pdf`;
+  mkdirSync(uploadDir(), { recursive: true });
+  writeFileSync(path.join(uploadDir(), stored), `%PDF-1.7\n${opts.content ?? "e2e submission"}\n%%EOF`);
+  return withDb(async (p) => {
+    const r = await p.query(
+      `INSERT INTO submissions (id, student_ref_id, assessment_id, file_name, stored_path, submitted_at, is_late, is_active, created_at, updated_at)
+       SELECT gen_random_uuid()::text, s.id, a.id, $3, $4, a.deadline + ($5::int * interval '1 minute'), $6, true,
+              now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+       FROM students s, assessments a WHERE s.student_id = $1 AND a.id = $2 RETURNING id`,
+      [opts.student_id, opts.assessment_id, opts.file_name, stored, opts.minutes_after_deadline ?? -60, opts.is_late ?? false],
+    );
+    return r.rows[0].id as string;
+  });
+}
+
 export async function deleteAssessmentsByTitlePrefix(prefix: string) {
   await withDb(async (p) => {
+    const files = await p.query(
+      "SELECT stored_path FROM submissions WHERE assessment_id IN (SELECT id FROM assessments WHERE title LIKE $1)",
+      [`${prefix}%`],
+    );
+    for (const f of files.rows) rmSync(path.join(uploadDir(), f.stored_path), { force: true });
     await p.query("DELETE FROM submissions WHERE assessment_id IN (SELECT id FROM assessments WHERE title LIKE $1)", [`${prefix}%`]);
     await p.query("DELETE FROM assessments WHERE title LIKE $1", [`${prefix}%`]);
   });
