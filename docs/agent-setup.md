@@ -6,7 +6,7 @@ Local files in this repo are only half the safety story. The authoritative lock 
 Settings → Rules → Rulesets → New branch ruleset.
 
 **`main`**: restrict deletions, block force pushes, require a pull request, require 1 approval, **require review from Code Owners**, require status check `checks`. Add **only yourself** (Repository admin role) as a bypass actor with "For pull requests only". Agents have Write, not Admin, so they cannot merge into `main`; you merge the `dev` → `main` PR yourself (GitHub does not let an author approve their own PR, so the bypass is how a solo owner merges).
-**`dev`**: restrict deletions, block force pushes, require a pull request (0 approvals), require status check `checks`, require branches up to date, allow squash merge only. Add **Require review from Code Owners** so protected paths cannot auto-merge.
+**`dev`**: restrict deletions, block force pushes, require a pull request (0 approvals), require status check `checks`, require branches up to date, allow squash merge only. Add yourself (Repository admin role) as a bypass actor, "For pull requests only", the same as `main`: with a single owner, Code Owner review of your own PRs can otherwise never be satisfied. Add **Require review from Code Owners** so protected paths cannot auto-merge.
 Also: Settings → General → enable "Allow auto-merge" and "Automatically delete head branches".
 
 ## 2. Agent credentials
@@ -28,3 +28,6 @@ Run `agy --sandbox`. Never use `--dangerously-skip-permissions`. Verify exact ke
 
 ## 5. CODEOWNERS
 `.github/CODEOWNERS` lists `@Nittanando` for the sensitive paths only (no catch-all `*` line, so ordinary agent PRs can auto-merge).
+
+## 6. While GitHub Actions is unavailable (billing lock)
+Required check `checks` cannot run. Until billing is fixed: `npm run verify` runs the CI steps locally (the `pre-push` hook runs it automatically), each PR description includes its result, and the owner merges with the admin bypass (`gh pr merge <n> --repo Nittanando/student-registry --squash --admin`). Do not remove `checks` from the rulesets; CI resumes by itself once billing is restored.
