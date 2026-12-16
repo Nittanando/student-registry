@@ -76,3 +76,30 @@ describe("isOverdue", () => {
     expect(isOverdue(100, due, new Date("2026-06-11T00:00:00Z"))).toBe(true);
   });
 });
+
+import { checkOverpayment, parsePaymentAmount } from "./domain";
+
+describe("parsePaymentAmount", () => {
+  it.each([
+    ["100", 10000],
+    ["0.01", 1],
+    [" 4625.50 ", 462550],
+  ])("accepts %j", (raw, minor) => {
+    expect(parsePaymentAmount(raw)).toEqual({ ok: true, minor });
+  });
+
+  it.each(["", "  ", "0", "0.00", "-5", "abc", "1.234", "1e3", "£100", "1,000"])("rejects %j", (raw) => {
+    expect(parsePaymentAmount(raw).ok).toBe(false);
+  });
+});
+
+describe("checkOverpayment", () => {
+  it("allows up to and including the remaining balance", () => {
+    expect(checkOverpayment(800000, 800000).ok).toBe(true);
+    expect(checkOverpayment(1, 800000).ok).toBe(true);
+  });
+  it("rejects anything above it, even by a penny", () => {
+    expect(checkOverpayment(800001, 800000)).toEqual({ ok: false, message: "Amount exceeds the remaining balance." });
+    expect(checkOverpayment(1, 0).ok).toBe(false);
+  });
+});

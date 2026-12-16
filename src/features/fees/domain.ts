@@ -1,4 +1,4 @@
-import { sumMinor } from "@/shared/lib/money";
+import { sumMinor, toMinor } from "@/shared/lib/money";
 
 /** Pure, framework-free fee rules. */
 
@@ -60,4 +60,33 @@ export function summarizeFees(input: {
     payment_status,
     is_overdue: isOverdue(outstanding, input.due_date, input.today),
   };
+}
+
+// ───────────── Payment input rules ─────────────
+
+export const REFERENCE_MAX = 64;
+export const VOID_REASON_MAX = 500;
+
+export type AmountCheck = { ok: true; minor: number } | { ok: false; message: string };
+
+/** Parses a typed amount: positive, at most 2 decimals, no exponent or currency symbols. */
+export function parsePaymentAmount(raw: string): AmountCheck {
+  const s = raw.trim();
+  if (s === "") return { ok: false, message: "Enter an amount." };
+  let minor: number;
+  try {
+    minor = toMinor(s);
+  } catch {
+    return { ok: false, message: "Enter a valid amount with at most 2 decimal places." };
+  }
+  if (minor <= 0) return { ok: false, message: "Amount must be greater than zero." };
+  return { ok: true, minor };
+}
+
+/** A payment may not exceed what is still owed (active payments only). */
+export function checkOverpayment(amountMinor: number, outstandingMinor: number): AmountCheck {
+  if (amountMinor > outstandingMinor) {
+    return { ok: false, message: "Amount exceeds the remaining balance." };
+  }
+  return { ok: true, minor: amountMinor };
 }
