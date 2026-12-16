@@ -74,6 +74,8 @@ A focused web application designed to manage the core daily operations of a univ
 * **Create & Edit:** Staff create and edit assessments in a drawer. `programme_id` cannot be changed once any submission exists.
   * **Replacement rule:** a student may replace their file any time before the deadline. After the deadline a *first* (late) submission is still accepted, but an existing submission is final, so a late re-upload can never turn an on-time submission into a late one. Replacing locks the submission row, so overlapping replacements never orphan a file, and the replaced file is deleted from disk.
   * **Deadlines are UTC** (the drawer's date-time input is read as UTC). A submission exactly at the deadline is on time.
+  * **Concurrency:** editing an assessment locks its row and submitting takes a shared lock on it, so a programme change can never slip in beside a new submission, and a deadline edit is always seen by the submit that follows it.
+  * **Inspector URL params:** `filter` (`all|ontime|late|missing`), `sq` (student search) and `spage`. `sq` is used because `search` already filters the assessments table. The spec's `is_late=true|false` is accepted as an alias for `filter=late|ontime`.
   * **Staff inspector:** the submissions drawer filters All / On Time / Late Only / Missing. *Missing* = students currently `ENROLLED` on the programme with no active submission. Late rows show how late (`LATE · 9h 16m`).
 
 ### 5. Marksheet & Results

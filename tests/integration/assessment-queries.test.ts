@@ -80,6 +80,13 @@ describe("listAssessments", () => {
     expect(p2.meta).toMatchObject({ page: 2, limit: 2, count: 1, total_count: 3 });
   });
 
+  it("accepts the spec's is_late filter as an alias for the late / on-time pills", () => {
+    expect(assessmentsQuerySchema.parse({ is_late: "true" }).filter).toBe("late");
+    expect(assessmentsQuerySchema.parse({ is_late: "false" }).filter).toBe("ontime");
+    expect(assessmentsQuerySchema.parse({ is_late: "maybe" }).filter).toBe("all");
+    expect(assessmentsQuerySchema.parse({ filter: "missing", is_late: "true" }).filter).toBe("missing"); // explicit pill wins
+  });
+
   it("falls back to defaults on garbage params", () => {
     const parsed = assessmentsQuerySchema.parse({ status: "BOGUS", filter: "nope", spage: "-4", page: "x", drawer: "evil" });
     expect(parsed).toMatchObject({ status: undefined, filter: "all", spage: 1, page: 1, drawer: undefined });

@@ -220,6 +220,46 @@ describe("assessments: create and edit", () => {
     expect(row).toMatchObject({ programme_id: progB, created_by: staffId, updated_by: staffId });
   });
 
+  it("a programme change racing a submission can never leave work on a re-assigned assessment", async () => {
+    let moved = 0;
+    let kept = 0;
+    for (let i = 0; i < 12; i++) {
+      const a = await createAssessment({ title: `Race ${run} ${i}`, module: "M", programme_id: progA, deadline: DEADLINE, actor_id: staffId });
+      if (!a.ok) throw new Error("setup");
+      const [upd, sub] = await Promise.all([
+        updateAssessment({ id: a.id, title: `Race ${run} ${i}`, module: "M", programme_id: progB, deadline: DEADLINE, actor_id: staffId }),
+        submit("ok", { name: "race.pdf", bytes: PDF(`race${i}`) }, BEFORE, a.id),
+      ]);
+      const row = await prisma.assessment.findUniqueOrThrow({ where: { id: a.id } });
+      const count = await prisma.submission.count({ where: { assessment_id: a.id } });
+      if (row.programme_id === progA) {
+        // the submission won: the lock rejected the programme change and the work is on its own programme
+        expect(upd).toEqual({ ok: false, reason: "programme_locked" });
+        expect(sub.ok).toBe(true);
+        expect(count).toBe(1);
+        kept++;
+      } else {
+        // the edit won: the submission was refused and nothing (row or file) was written
+        expect(row.programme_id).toBe(progB);
+        expect(upd).toEqual({ ok: true, id: a.id });
+        expect(sub).toEqual({ ok: false, reason: "wrong_programme" });
+        expect(count).toBe(0);
+        moved++;
+      }
+    }
+    expect(kept + moved).toBe(12);
+    const referenced = new Set((await prisma.submission.findMany({ select: { stored_path: true } })).map((s) => s.stored_path));
+    expect((await files()).every((f) => referenced.has(f))).toBe(true); // refused uploads left no file behind
+  });
+
+  it("a deadline edit racing a late resubmission is decided against the locked, current deadline", async () => {
+    const a = await createAssessment({ title: `Deadline ${run}`, module: "M", programme_id: progA, deadline: DEADLINE, actor_id: staffId });
+    if (!a.ok) throw new Error("setup");
+    // moving the deadline into the past before a submission is evaluated makes it late
+    await updateAssessment({ id: a.id, title: `Deadline ${run}`, module: "M", programme_id: progA, deadline: new Date("2027-03-01T00:00:00Z"), actor_id: staffId });
+    expect(await submit("ok", { name: "d.pdf", bytes: PDF("d") }, BEFORE, a.id)).toMatchObject({ ok: true, is_late: true });
+  });
+
   it("the lock counts inactive submissions too, and unknown ids are not found", async () => {
     const a = await createAssessment({ title: "Lock", module: "M", programme_id: progA, deadline: DEADLINE, actor_id: staffId });
     if (!a.ok) throw new Error("setup");

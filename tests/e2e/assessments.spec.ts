@@ -124,11 +124,16 @@ test("edit: programme locks once work is submitted; other fields still save", as
 
   // a tampered form cannot move it to another programme either
   await page.goto(`/staff/assessments?drawer=edit&id=${id}`);
-  await page.locator('input[type="hidden"][name="programme_id"]').evaluate((el: HTMLInputElement) => {
-    el.value = "some-other-programme";
-  });
+  // use a REAL, valid programme (MSC-DS) so the only thing that can stop this is the lock itself
+  await page.goto(`/staff/approvals`); // any page to read programme ids from a select
+  const otherId = await page.getByLabel("Filter by programme").locator("option", { hasText: "MSC-DS" }).getAttribute("value");
+  expect(otherId).toBeTruthy();
+  await page.goto(`/staff/assessments?drawer=edit&id=${id}`);
+  await page.locator('input[type="hidden"][name="programme_id"]').evaluate((el: HTMLInputElement, v: string) => {
+    el.value = v;
+  }, otherId!);
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText(/cannot be changed once students have submitted|Select a valid programme/)).toBeVisible();
+  await expect(page.getByText("The programme cannot be changed once students have submitted work.")).toBeVisible();
 });
 
 test("download route: who may read a submitted file", async ({ page, browser }) => {

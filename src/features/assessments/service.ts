@@ -49,7 +49,10 @@ export async function updateAssessment(input: {
   actor_id: string;
 }): Promise<SaveAssessmentResult> {
   return prisma.$transaction(async (tx) => {
-    const current = await tx.assessment.findFirst({ where: { id: input.id, is_active: true }, select: { id: true, programme_id: true } });
+    // Lock the row FIRST. submitWork takes a shared lock on it, so a submission can never slip in
+    // between this count and the programme change (and a late deadline edit is seen by the submit).
+    const [current] = await tx.$queryRaw<{ id: string; programme_id: string }[]>`
+      SELECT id, programme_id FROM assessments WHERE id = ${input.id} AND is_active FOR UPDATE`;
     if (!current) return { ok: false as const, reason: "not_found" as const };
     if (current.programme_id !== input.programme_id) {
       const programme = await tx.programme.findFirst({ where: { id: input.programme_id, is_active: true }, select: { id: true } });
@@ -106,7 +109,6 @@ export async function submitWork(input: {
   const check = checkUpload(input.file, input.max_bytes ?? maxFileBytes(process.env.MAX_FILE_SIZE_MB));
   if (!check.ok) return { ok: false, reason: "invalid_file", file: check.reason };
 
-  const is_late = isLateSubmission(now, assessment.deadline);
   const stored = await saveUpload(input.file.bytes, check.kind);
 
   try {
@@ -114,6 +116,14 @@ export async function submitWork(input: {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const result = await prisma.$transaction(async (tx) => {
+          // Shared lock: waits for an in-flight assessment edit, and blocks a programme change until
+          // this submission commits. Programme and deadline are re-read HERE, not from the earlier read.
+          const [locked] = await tx.$queryRaw<{ programme_id: string; deadline: Date }[]>`
+            SELECT programme_id, deadline FROM assessments WHERE id = ${assessment.id} AND is_active FOR SHARE`;
+          if (!locked) return { ok: false as const, reason: "not_found" as const };
+          if (locked.programme_id !== student.programme_id) return { ok: false as const, reason: "wrong_programme" as const };
+          const is_late = isLateSubmission(now, locked.deadline);
+
           const existing = await tx.submission.findUnique({
             where: { student_ref_id_assessment_id: { student_ref_id: student.id, assessment_id: assessment.id } },
             select: { id: true, stored_path: true, is_active: true },
@@ -134,18 +144,18 @@ export async function submitWork(input: {
             });
             return { ok: true as const, submission_id: row.id, is_late, replaced: false, old: null as string | null };
           }
-          if (isLateSubmission(now, assessment.deadline)) {
+          if (is_late) {
             return { ok: false as const, reason: "resubmission_closed" as const };
           }
           // Lock the row and re-read the file it points at NOW: two overlapping replacements must
           // each see (and later delete) the true previous file, or the first one is orphaned.
-          const [locked] = await tx.$queryRaw<{ stored_path: string }[]>`
+          const [lockedSub] = await tx.$queryRaw<{ stored_path: string }[]>`
             SELECT stored_path FROM submissions WHERE id = ${existing.id} FOR UPDATE`;
           await tx.submission.update({
             where: { id: existing.id },
             data: { file_name: check.display_name, stored_path: stored, submitted_at: now, is_late, is_active: true, updated_by: student.user_id },
           });
-          return { ok: true as const, submission_id: existing.id, is_late, replaced: true, old: locked?.stored_path ?? existing.stored_path };
+          return { ok: true as const, submission_id: existing.id, is_late, replaced: true, old: lockedSub?.stored_path ?? existing.stored_path };
         });
         if (!result.ok) {
           await deleteUpload(stored);
