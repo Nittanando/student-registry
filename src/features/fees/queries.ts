@@ -176,3 +176,26 @@ export async function getPaymentDrawer(studentRefId: string, today = new Date())
     })),
   };
 }
+
+export interface OverdueRow {
+  student_ref_id: string;
+  student_id: string;
+  full_name: string;
+  programme_code: string;
+  due_date: Date;
+  outstanding: number;
+}
+
+/** Overdue accounts for triage: oldest due date first, then largest balance. */
+export async function listOverdueAccounts(limit = 5, today = new Date()): Promise<OverdueRow[]> {
+  const rows = await prisma.$queryRaw<
+    { student_ref_id: string; student_id: string; full_name: string; programme_code: string; due_date: Date; outstanding: string }[]
+  >`
+    SELECT a.student_ref_id, a.student_id, a.full_name, a.programme_code, a.due_date,
+           (a.total_amount - a.paid)::text AS outstanding
+    FROM (${accounts}) a
+    WHERE a.total_amount > a.paid AND a.due_date < ${dateOnly(today)}::date
+    ORDER BY a.due_date ASC, (a.total_amount - a.paid) DESC, a.student_id ASC
+    LIMIT ${limit}`;
+  return rows.map((r) => ({ ...r, outstanding: toMinor(r.outstanding) }));
+}
