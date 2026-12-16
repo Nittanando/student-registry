@@ -36,7 +36,18 @@ const securityHeaders = [
     : []),
 ];
 
+// Server Actions cap the request body at 1 MB by default, which would reject every upload under
+// MAX_FILE_SIZE_MB (default 10). Allow the largest permitted file plus 1 MB of multipart overhead.
+// Keep the parsing in step with maxFileBytes() in src/features/assessments/domain.ts.
+const maxUploadMb = (() => {
+  const n = Number(process.env.MAX_FILE_SIZE_MB);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 10;
+})();
+
 const nextConfig: NextConfig = {
+  experimental: {
+    serverActions: { bodySizeLimit: `${maxUploadMb + 1}mb` },
+  },
   // Cache Components is intentionally off: this app is almost entirely
   // authenticated and dynamic, so it would only force <Suspense> boundaries
   // around every cookie/database read without any caching benefit.

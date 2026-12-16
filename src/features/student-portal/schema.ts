@@ -10,7 +10,10 @@ export const myMarksheetQuerySchema = paginationSchema.extend({
   classification: z.preprocess(blankToUndefined, z.enum(CLASSIFICATIONS as unknown as [string, ...string[]]).optional().catch(undefined)),
 });
 export const myAssessmentsQuerySchema = paginationSchema.extend({
-  status: z.preprocess(blankToUndefined, z.enum(["OPEN", "PAST_DEADLINE"]).optional().catch(undefined)),
+  status: z.preprocess(blankToUndefined, z.enum(["OPEN", "SUBMITTED", "PAST_DEADLINE"]).optional().catch(undefined)),
+  /** `?drawer=submit&id=<assessment id>` */
+  drawer: z.enum(["submit"]).optional().catch(undefined),
+  id: z.string().max(64).optional().catch(undefined),
   notice: z.enum(["uploaded", "replaced"]).optional().catch(undefined),
 });
 export type MyFeesQuery = z.infer<typeof myFeesQuerySchema>;

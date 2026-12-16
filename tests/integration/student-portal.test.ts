@@ -4,7 +4,7 @@ import { createAssessment } from "@/features/assessments/service";
 import { enrolStudent } from "@/features/enrolment/service";
 import { recordPayment, voidPayment } from "@/features/fees/service";
 import { saveGrade } from "@/features/marksheet/service";
-import { getMyAssessments, getMyFees, getMyMarksheet, getOverview } from "@/features/student-portal/queries";
+import { getMyAssessment, getMyAssessments, getMyFees, getMyMarksheet, getOverview } from "@/features/student-portal/queries";
 import { myAssessmentsQuerySchema, myFeesQuerySchema, myMarksheetQuerySchema } from "@/features/student-portal/schema";
 import { prisma } from "@/shared/lib/prisma";
 
@@ -160,8 +160,35 @@ describe("getMyAssessments", () => {
     expect((await getMyAssessments(me("ann"), aq({ search: "another" }), NOW)).data.map((x) => x.id)).toEqual([asm.open2]);
     expect((await getMyAssessments(me("bob"), aq(), NOW)).data.find((x) => x.id === asm.open2)?.status).toBe("ON_TIME");
   });
+  it("can_submit follows the service rules: replace until the deadline, never when final, never when not enrolled", async () => {
+    const a = await getMyAssessments(me("ann"), aq(), NOW);
+    const by = (id: string) => a.data.find((x) => x.id === id)!;
+    expect(by(asm.open).can_submit).toBe(true); // first submission, open
+    expect(by(asm.past).can_submit).toBe(false); // already submitted, deadline passed: final
+    const b = await getMyAssessments(me("bob"), aq(), NOW);
+    expect(b.data.find((x) => x.id === asm.open2)!.can_submit).toBe(true); // open, may replace
+    expect(b.data.find((x) => x.id === asm.past)!.can_submit).toBe(true); // closed but never submitted: a late first submission is allowed
+    for (const status of ["DEFERRED", "WITHDRAWN"]) {
+      const d = await getMyAssessments(me("ann", status), aq(), NOW);
+      expect(d.data.every((x) => !x.can_submit), status).toBe(true);
+    }
+  });
+  it("the Submitted filter returns only the student's own submitted work", async () => {
+    expect((await getMyAssessments(me("ann"), aq({ status: "SUBMITTED" }), NOW)).data.map((x) => x.id)).toEqual([asm.past]);
+    expect((await getMyAssessments(me("bob"), aq({ status: "SUBMITTED" }), NOW)).data.map((x) => x.id)).toEqual([asm.open2]);
+    expect((await getMyAssessments(me("nobody"), aq({ status: "SUBMITTED" }), NOW)).data).toEqual([]);
+  });
+  it("getMyAssessment returns one of the student's own programme only", async () => {
+    expect((await getMyAssessment(me("ann"), asm.open, NOW))?.id).toBe(asm.open);
+    expect((await getMyAssessment(me("ann"), asm.past, NOW))?.submission?.file_name).toBe("ann.pdf");
+    expect(await getMyAssessment(me("ann"), asm.other, NOW)).toBeNull(); // another programme
+    expect(await getMyAssessment(me("zed"), asm.open, NOW)).toBeNull();
+    expect(await getMyAssessment(me("ann"), "nope", NOW)).toBeNull();
+    expect((await getMyAssessment(me("bob"), asm.open2, NOW))?.submission?.file_name).toBe("bob.pdf");
+    expect((await getMyAssessment(me("ann"), asm.open2, NOW))?.submission).toBeNull(); // bob's file is not ann's
+  });
   it("garbage params fall back to defaults", () => {
-    expect(myAssessmentsQuerySchema.parse({ status: "BOGUS", notice: "x", page: "-1" })).toMatchObject({ status: undefined, notice: undefined, page: 1 });
+    expect(myAssessmentsQuerySchema.parse({ status: "BOGUS", notice: "x", drawer: "evil", page: "-1" })).toMatchObject({ status: undefined, notice: undefined, drawer: undefined, page: 1 });
   });
 });
 
