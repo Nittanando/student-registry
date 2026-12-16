@@ -11,11 +11,6 @@ import { submitWorkAction, type SubmitFormState } from "../actions";
 const initial: SubmitFormState = {};
 const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
 
-/**
- * Drag-and-drop zone: the real <input type=file> covers the zone, so clicking, keyboard use and
- * dropping all go through the browser's own file handling. The size/extension checks here are a
- * convenience only; the server re-validates everything from the file's real bytes.
- */
 export function SubmitForm({
   assessment_id,
   returnTo,
@@ -32,6 +27,39 @@ export function SubmitForm({
   isLate: boolean;
 }) {
   const [state, action, pending] = React.useActionState(submitWorkAction, initial);
+  return (
+    <form action={action} aria-label="Submit assessment work" className="flex flex-col gap-4">
+      <input type="hidden" name="assessment_id" value={assessment_id} />
+      <input type="hidden" name="return_to" value={returnTo} />
+      {isLate ? (
+        <Alert tone="warning">
+          <span>The deadline has passed. Your work will be accepted but marked as late.</span>
+        </Alert>
+      ) : null}
+      {/* Remounted after every refusal: React resets the real file input, so the chosen-file state must reset with it. */}
+      <Fields key={state.attempt ?? "initial"} serverError={state.error} pending={pending} maxBytes={maxBytes} cancelHref={cancelHref} isReplace={isReplace} />
+    </form>
+  );
+}
+
+/**
+ * Drag-and-drop zone: the real <input type=file> covers the zone, so clicking, keyboard use and
+ * dropping all go through the browser's own file handling. The size/extension checks here are a
+ * convenience only; the server re-validates everything from the file's real bytes.
+ */
+function Fields({
+  serverError,
+  pending,
+  maxBytes,
+  cancelHref,
+  isReplace,
+}: {
+  serverError?: string;
+  pending: boolean;
+  maxBytes: number;
+  cancelHref: string;
+  isReplace: boolean;
+}) {
   const [file, setFile] = React.useState<File | null>(null);
   const [local, setLocal] = React.useState<string | null>(null);
 
@@ -44,19 +72,11 @@ export function SubmitForm({
     else if (f.size > maxBytes) setLocal(`The file is too large. The limit is ${Math.floor(maxBytes / 1024 / 1024)} MB.`);
     else setLocal(null);
   };
-  const error = local ?? state.error;
+  // The server's message stays until a new file is picked; after that only the browser's own check speaks.
+  const error = file ? local : (serverError ?? null);
 
   return (
-    <form action={action} aria-label="Submit assessment work" className="flex flex-col gap-4">
-      <input type="hidden" name="assessment_id" value={assessment_id} />
-      <input type="hidden" name="return_to" value={returnTo} />
-
-      {isLate ? (
-        <Alert tone="warning">
-          <span>The deadline has passed. Your work will be accepted but marked as late.</span>
-        </Alert>
-      ) : null}
-
+    <>
       <label
         className={cn(
           "relative flex cursor-pointer flex-col items-center gap-2 rounded-md border border-dashed px-4 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-focus",
@@ -100,6 +120,6 @@ export function SubmitForm({
           {pending ? "Uploading…" : isReplace ? "Replace Work" : "Submit Work"}
         </Button>
       </div>
-    </form>
+    </>
   );
 }

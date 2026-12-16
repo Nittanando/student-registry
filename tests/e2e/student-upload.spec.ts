@@ -95,10 +95,19 @@ test("bad files are refused with a clear reason and nothing is submitted", async
   await expect(submit).toBeEnabled();
   await submit.click();
   await expect(page.getByRole("dialog", { name: "Submit Assessment Work" }).locator("#upload-error")).toHaveText("Only PDF and DOCX files are accepted.");
+  // after a refusal the form resets: the stale file must not linger with an enabled button
+  await expect(d.getByTestId("chosen-file")).toHaveCount(0);
+  await expect(submit).toBeDisabled();
+  await expect(err).toHaveCount(1); // the server's message stays visible until a new file is picked
   // a DOCX renamed to .pdf: extension does not match the content
   await file.setInputFiles({ name: "renamed.pdf", mimeType: "application/pdf", buffer: docx() });
   await submit.click();
   await expect(err).toHaveText("The file extension does not match its content.");
+
+  // picking a good file clears the old message and enables the button again
+  await file.setInputFiles({ name: "good.pdf", mimeType: "application/pdf", buffer: pdf() });
+  await expect(err).toHaveCount(0);
+  await expect(submit).toBeEnabled();
 
   await page.goto(`/student/assessments?search=${encodeURIComponent(t)}`);
   await expect(row).toContainText("Not Submitted");
