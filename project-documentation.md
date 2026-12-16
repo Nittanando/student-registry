@@ -97,6 +97,14 @@ A focused web application designed to manage the core daily operations of a univ
   * The marksheet lists students of the assessment's programme who are `ENROLLED`/`COMPLETED`, plus anyone (e.g. deferred or withdrawn) who already submitted or was graded, so existing work never disappears.
   * URL params: `assessment_id`, `programme_id`, `classification`, `is_published=true|false`, `search`, `fee_hold=1`, `page`, `limit`, `drawer=grade&id=<student>`.
 
+
+### Student portal (implementation notes)
+
+* **Ownership comes from the session, never from the URL.** Every student query takes the signed-in student's primary key; there is no `student_id` parameter anywhere, and tampered params are ignored.
+* **Fees:** students see only **active** payments ("Verified"). Voided payments and their staff-only reasons are never sent to the student. The mockup's term filter is replaced by a reference-number search (the data model has no terms).
+* **Marksheet:** only `is_published` grades are selected; a withheld grade's score, title and reason are never read. The student only sees how many results are withheld. The mockup's academic-year filter is omitted (assessments have no academic year). The date column is labelled "Last Updated" because `Grade` has no `published_at`.
+* **Overview:** "Action Required" lists open assessments of the student's own programme that they have not yet submitted for.
+
 ---
 
 ## Domain Rules & Edge-Case Handling
@@ -131,10 +139,10 @@ A focused web application designed to manage the core daily operations of a univ
 | 6 | `sms_registry_fees_payments` | `/staff/fees` | ☑ |
 | 7 | `sms_registry_assessments_submissions` | `/staff/assessments` | ☑ |
 | 8 | `sms_registry_marksheet_grades` | `/staff/marksheet` | ☑ |
-| 9 | `sms_student_portal_overview` | `/student` | ☐ |
-| 10 | `sms_student_portal_fees_payments` | `/student/fees` | ☐ |
-| 11 | `sms_student_portal_assessments` | `/student/assessments` | ☐ |
-| 12 | `sms_student_portal_my_marksheet` | `/student/marksheet` | ☐ |
+| 9 | `sms_student_portal_overview` | `/student` | ☑ |
+| 10 | `sms_student_portal_fees_payments` | `/student/fees` | ☑ |
+| 11 | `sms_student_portal_assessments` | `/student/assessments` | ◐ list and download done; upload follows |
+| 12 | `sms_student_portal_my_marksheet` | `/student/marksheet` | ☑ |
 
 ---
 
