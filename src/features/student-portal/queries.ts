@@ -196,7 +196,12 @@ export interface Overview {
   recent_results: MyResult[];
 }
 
-export async function getOverview(student: { id: string; programme_id: string }, now = new Date()): Promise<Overview> {
+export async function getOverview(
+  student: { id: string; programme_id: string; enrolment_status: string },
+  now = new Date(),
+): Promise<Overview> {
+  // Only ENROLLED students can submit work, so only they are asked to.
+  const canSubmit = student.enrolment_status === "ENROLLED";
   const open: Prisma.AssessmentWhereInput = {
     programme_id: student.programme_id,
     is_active: true,
@@ -205,8 +210,8 @@ export async function getOverview(student: { id: string; programme_id: string },
   };
   const [fa, action_total, action, results] = await Promise.all([
     getMyFees(student.id, { page: 1, limit: 1, search: undefined } as MyFeesQuery, now),
-    prisma.assessment.count({ where: open }),
-    prisma.assessment.findMany({ where: open, orderBy: [{ deadline: "asc" }, { id: "asc" }], take: 3, select: { id: true, module: true, title: true, deadline: true } }),
+    canSubmit ? prisma.assessment.count({ where: open }) : Promise.resolve(0),
+    canSubmit ? prisma.assessment.findMany({ where: open, orderBy: [{ deadline: "asc" }, { id: "asc" }], take: 3, select: { id: true, module: true, title: true, deadline: true } }) : Promise.resolve([]),
     getMyMarksheet(student.id, { page: 1, limit: 3, search: undefined, classification: undefined } as MyMarksheetQuery),
   ]);
   return {

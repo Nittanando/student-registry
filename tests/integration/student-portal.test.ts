@@ -23,7 +23,7 @@ let progQ = "";
 const ref: Record<string, string> = {};
 const prog: Record<string, string> = {};
 const asm: Record<string, string> = {};
-const me = (n: string) => ({ id: ref[n], programme_id: prog[n] });
+const me = (n: string, enrolment_status = "ENROLLED") => ({ id: ref[n], programme_id: prog[n], enrolment_status });
 const SECRET = `Hold-secret-${run}`;
 
 beforeAll(async () => {
@@ -172,6 +172,14 @@ describe("getOverview", () => {
     expect(o.action_required.map((x) => x.id)).toEqual([asm.open, asm.open2]);
     expect(o.action_total).toBe(2);
     expect(o.recent_results.map((r) => r.score)).toEqual([80]);
+  });
+  it("deferred and withdrawn students are not asked to submit (they cannot)", async () => {
+    for (const status of ["DEFERRED", "WITHDRAWN"]) {
+      const o = await getOverview(me("nobody", status), NOW);
+      expect(o.action_required).toEqual([]);
+      expect(o.action_total).toBe(0);
+    }
+    expect((await getOverview(me("nobody"), NOW)).action_total).toBe(2);
   });
   it("submitted work is no longer 'action required'", async () => {
     const o = await getOverview(me("bob"), NOW);
