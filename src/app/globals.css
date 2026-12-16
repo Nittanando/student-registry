@@ -1,26 +1,100 @@
 @import "tailwindcss";
 
+/*
+ * SMS Registry design tokens ("Dark Obsidian").
+ * Source of truth: stitch_sms_registry_portal_ui/sms_registry_design_system.md
+ * Depth comes from tonal layering + 1px hairline borders, never heavy shadows.
+ */
+@theme {
+  /* Surfaces */
+  --color-surface: #09090b;
+  --color-card: #111114;
+  --color-elevated: #141418;
+  --color-subtle: #18181b;
+
+  /* Text */
+  --color-foreground: #fafafa;
+  --color-muted: #a1a1aa;
+  --color-faint: #808088;
+
+  /* Borders */
+  --color-hairline: rgb(255 255 255 / 0.08);
+  --color-hairline-strong: rgb(255 255 255 / 0.14);
+
+  /* Brand */
+  --color-accent: #6366f1;
+  --color-accent-text: #a0a3ff;
+  --color-primary: #494bd6;
+  --color-primary-hover: #5457e0;
+  --color-on-primary: #fafafa;
+  --color-focus: rgb(99 102 241 / 0.5);
+
+  /* Semantic status tints */
+  --color-emerald-bg: rgb(16 185 129 / 0.1);
+  --color-emerald-border: rgb(16 185 129 / 0.25);
+  --color-emerald-text: #4edea3;
+  --color-amber-bg: rgb(245 158 11 / 0.1);
+  --color-amber-border: rgb(245 158 11 / 0.25);
+  --color-amber-text: #ffb95f;
+  --color-rose-bg: rgb(244 63 94 / 0.1);
+  --color-rose-border: rgb(244 63 94 / 0.25);
+  --color-rose-text: #ffb2b7;
+  --color-indigo-bg: rgb(99 102 241 / 0.1);
+  --color-indigo-border: rgb(99 102 241 / 0.25);
+  --color-indigo-text: #a0a3ff;
+
+  /* Typography */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  /* Shape */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Motion: immediate and mechanical */
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: ease-out;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: dark;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  background: var(--color-surface);
+  color: var(--color-foreground);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* IDs, currency, grades, reference numbers and timestamps */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: rgb(99 102 241 / 0.35);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
