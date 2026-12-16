@@ -141,3 +141,19 @@ test("registering with a rejected email shows the not-approved message", async (
   await page.getByRole("button", { name: "Submit Registration" }).click();
   await expect(alert(page)).toHaveText(NOT_APPROVED);
 });
+
+test("register: a validation error keeps the chosen programme and year", async ({ page }) => {
+  await page.goto("/register");
+  await page.getByLabel("Full Name").fill("Keep Choices");
+  await page.getByLabel("Email Address").fill("keep-choices@example.com");
+  await page.getByLabel("Date of Birth").fill("2004-06-15");
+  await page.getByLabel("Programme").selectOption({ index: 2 });
+  const chosen = await page.getByLabel("Programme").inputValue();
+  expect(chosen).not.toBe("");
+  await page.getByLabel("Password", { exact: true }).fill("Registered#2026");
+  await page.getByLabel("Confirm Password", { exact: true }).fill("Different#2026");
+  await page.getByRole("button", { name: "Submit Registration" }).click();
+  await expect(page.getByText("Passwords do not match.")).toBeVisible();
+  await expect(page.getByLabel("Programme")).toHaveValue(chosen);
+  await expect(page.getByLabel("Full Name")).toHaveValue("Keep Choices");
+});

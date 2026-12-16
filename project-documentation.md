@@ -26,6 +26,10 @@ A focused web application designed to manage the core daily operations of a univ
 
 * **Role-Based Access Control (RBAC):** Supports two roles—`STAFF` (Registry Administrator) and `STUDENT`.
 * **Staff-Initiated Enrolment:** Registry staff can register students directly. Staff-created accounts are immediately `ACTIVE`, receive an auto-generated Student ID, and are assigned their programme fee upon creation.
+  * Staff set the student's **initial password** in the Enrol drawer (same password policy as self-registration) and share it securely; password reset is out of scope. The whole enrolment (user, student, Student ID, fee account) is one transaction.
+  * **Edit Record** changes name, date of birth and email only. **Programme and academic year are fixed after enrolment**, because they determine the Student ID and the fee.
+  * Enrolment status is changed from the student's drawer (`ENROLLED`, `DEFERRED`, `WITHDRAWN`, `COMPLETED`).
+  * The directory lists approved students only; pending and rejected applicants stay in the approval queue. **Fee Holds** counts accounts whose balance is above zero after the due date.
 * **Student Self-Registration:** Prospective students can submit a registration request. Self-registered accounts are created in a `PENDING` state and cannot log in until reviewed and approved by Registry staff.
   * Student IDs and fee accounts are generated **only upon Staff approval**, preventing unverified signups from consuming sequential IDs or cluttering the fee ledger.
 * **Rejection:** Staff can reject a pending registration from `/staff/approvals` with an optional `rejection_reason` (stored on `User`, **internal to Staff only**, never shown to the student). A `REJECTED` user can be re-approved from the Rejected tab.
@@ -108,7 +112,7 @@ A focused web application designed to manage the core daily operations of a univ
 | 2 | `sms_registry_register` | `/register` | ☑ |
 | 3 | `sms_registry_staff_command_dashboard` | `/staff` | ☐ |
 | 4 | `sms_registry_pending_approvals` | `/staff/approvals` | ☑ |
-| 5 | `sms_registry_student_directory` | `/staff/students` | ☐ |
+| 5 | `sms_registry_student_directory` | `/staff/students` | ☑ |
 | 6 | `sms_registry_fees_payments` | `/staff/fees` | ☐ |
 | 7 | `sms_registry_assessments_submissions` | `/staff/assessments` | ☐ |
 | 8 | `sms_registry_marksheet_grades` | `/staff/marksheet` | ☐ |

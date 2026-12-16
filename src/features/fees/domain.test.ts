@@ -22,3 +22,57 @@ describe("feeDueDate", () => {
     expect(feeDueDate(new Date("2026-01-01T00:00:00Z"), 0).toISOString()).toBe("2026-01-01T00:00:00.000Z");
   });
 });
+
+import { isOverdue, summarizeFees } from "./domain";
+
+describe("summarizeFees", () => {
+  const due = new Date("2026-01-15T00:00:00Z");
+  const after = new Date("2026-12-14T10:00:00Z");
+
+  it("computes billed, paid and outstanding exactly", () => {
+    const s = summarizeFees({ total_amount: "9250.00", payments: ["4625.00", "4625.00"], due_date: due, today: after });
+    expect(s).toEqual({ billed: 925000, paid: 925000, outstanding: 0, payment_status: "PAID", is_overdue: false });
+  });
+
+  it("flags a partly paid, past-due account as overdue", () => {
+    const s = summarizeFees({ total_amount: "9250.00", payments: ["4750.00"], due_date: due, today: after });
+    expect(s).toMatchObject({ outstanding: 450000, payment_status: "PARTIAL", is_overdue: true });
+  });
+
+  it("is UNPAID with no payments", () => {
+    expect(summarizeFees({ total_amount: "100", payments: [], due_date: due, today: after })).toMatchObject({
+      paid: 0,
+      outstanding: 10000,
+      payment_status: "UNPAID",
+      is_overdue: true,
+    });
+  });
+
+  it("never reports a negative balance", () => {
+    expect(summarizeFees({ total_amount: "100", payments: ["120"], due_date: due, today: after })).toMatchObject({
+      outstanding: 0,
+      payment_status: "PAID",
+    });
+  });
+
+  it("is exact for awkward amounts", () => {
+    const s = summarizeFees({ total_amount: "0.30", payments: ["0.10", "0.20"], due_date: due, today: after });
+    expect(s.outstanding).toBe(0);
+  });
+});
+
+describe("isOverdue", () => {
+  const due = new Date("2026-06-10T00:00:00Z");
+
+  it("needs a balance AND a passed due date", () => {
+    expect(isOverdue(100, due, new Date("2026-06-11T00:00:00Z"))).toBe(true);
+    expect(isOverdue(0, due, new Date("2026-06-11T00:00:00Z"))).toBe(false); // settled
+    expect(isOverdue(100, due, new Date("2026-06-09T00:00:00Z"))).toBe(false); // not yet due
+  });
+
+  it("is not overdue on the due date itself, only after it", () => {
+    expect(isOverdue(100, due, new Date("2026-06-10T00:00:00Z"))).toBe(false);
+    expect(isOverdue(100, due, new Date("2026-06-10T23:59:59Z"))).toBe(false);
+    expect(isOverdue(100, due, new Date("2026-06-11T00:00:00Z"))).toBe(true);
+  });
+});
