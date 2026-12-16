@@ -93,7 +93,7 @@ A focused web application designed to manage the core daily operations of a univ
 * **Implementation notes (marksheet screen):**
   * Classification is always derived on the server from the score; any client value is ignored. Scores must be whole numbers `0–100`.
   * **Fee hold** = outstanding balance above zero after the due date (active payments only). Publishing for such a student needs an explicit confirmation tick; withholding never does. A published result clears its `withhold_reason`.
-  * **Bulk Publish Eligible** publishes graded, still-withheld results for students without a fee hold only; it never touches fee-hold students and is safe to repeat.
+  * **Bulk Publish Eligible** publishes only graded, withheld results that have **no withhold reason** (a reason means staff withheld it on purpose) for students **without a fee hold** who are still on the marksheet. The button count uses the same rule. It is safe to repeat.
   * The marksheet lists students of the assessment's programme who are `ENROLLED`/`COMPLETED`, plus anyone (e.g. deferred or withdrawn) who already submitted or was graded, so existing work never disappears.
   * URL params: `assessment_id`, `programme_id`, `classification`, `is_published=true|false`, `search`, `fee_hold=1`, `page`, `limit`, `drawer=grade&id=<student>`.
 

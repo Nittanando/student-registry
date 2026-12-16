@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { fieldErrors } from "@/features/auth/schema";
 import { fromMinor } from "@/shared/lib/money";
+import { formatCurrency } from "@/shared/lib/utils";
 import { requireStaff } from "@/shared/lib/session";
 import { buildHref, parseReturnTo } from "@/shared/lib/url";
 import { parseScore } from "./domain";
@@ -60,7 +61,7 @@ export async function saveGradeAction(_prev: GradeFormState, fd: FormData): Prom
   if (!r.ok) {
     if (r.reason === "fee_hold_unconfirmed") {
       return {
-        fields: { confirm_fee_hold: `This student has an overdue balance of £${fromMinor(r.outstanding ?? 0)}. Tick the box to publish anyway.` },
+        fields: { confirm_fee_hold: `This student has an overdue balance of ${formatCurrency(fromMinor(r.outstanding ?? 0))}. Tick the box to publish anyway.` },
         values,
       };
     }

@@ -39,13 +39,13 @@ export interface MarksheetSummary {
   graded: number;
   published: number;
   withheld: number;
-  /** Graded, still withheld and without a fee hold: what "Bulk Publish Eligible" would publish. */
+  /** Graded, withheld WITHOUT a reason, and without a fee hold: exactly what "Bulk Publish Eligible" publishes. */
   eligible: number;
   fee_holds: number;
 }
 
 /** Students on the programme who are expected to be graded: ENROLLED/COMPLETED, or already submitted or graded. */
-const gradableWhere = (a: { id: string; programme_id: string }): Prisma.StudentWhereInput => ({
+export const gradableWhere = (a: { id: string; programme_id: string }): Prisma.StudentWhereInput => ({
   programme_id: a.programme_id,
   is_active: true,
   student_id: { not: null },
@@ -104,7 +104,7 @@ export async function getMarksheet(
     }),
     prisma.grade.findMany({
       where: { assessment_id: a.id, is_active: true, student: base },
-      select: { student_ref_id: true, is_published: true },
+      select: { student_ref_id: true, is_published: true, withhold_reason: true },
     }),
   ]);
 
@@ -113,7 +113,7 @@ export async function getMarksheet(
     graded: graded.length,
     published,
     withheld: graded.length - published,
-    eligible: graded.filter((g) => !g.is_published && !holds.has(g.student_ref_id)).length,
+    eligible: graded.filter((g) => !g.is_published && g.withhold_reason === null && !holds.has(g.student_ref_id)).length,
     fee_holds: holds.size,
   };
 

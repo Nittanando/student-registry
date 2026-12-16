@@ -93,7 +93,7 @@ export default async function MarksheetPage({ searchParams }: PageProps<"/staff/
         <Alert tone="success">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
-            {q.n ?? 0} {q.n === 1 ? "result" : "results"} published. Students with a fee hold were skipped.
+            {q.n ?? 0} {q.n === 1 ? "result" : "results"} published. Fee-hold students and results withheld with a reason were skipped.
           </span>
         </Alert>
       ) : null}

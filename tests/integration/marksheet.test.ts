@@ -134,16 +134,33 @@ describe("saveGrade", () => {
 });
 
 describe("bulkPublishEligible", () => {
-  it("publishes graded withheld results for students WITHOUT a fee hold, and skips the rest", async () => {
-    // state: ann 72 withheld (paid), bob 100 withheld (paid), cat 80 withheld (paid), dan 65 withheld (hold), eve 50 withheld (hold), gus graded (paid)
-    const r = await bulkPublishEligible({ assessment_id: aId, actor_id: staffId, today: AFTER });
-    expect(r).toEqual({ ok: true, published: 4 }); // ann, bob, cat, gus
-    expect(await prisma.grade.count({ where: { assessment_id: aId, is_published: true } })).toBe(4);
-    expect((await row("dan")).is_published).toBe(false);
-    expect((await row("eve")).is_published).toBe(false);
-    expect((await row("ann")).withhold_reason).toBeNull();
+  it("publishes only eligible results: graded, no fee hold, no deliberate withhold reason, student still on the marksheet", async () => {
+    // state: ann 72 withheld WITH reason, bob 100 withheld, cat 80 withheld WITH reason, dan/eve withheld with a fee hold, gus 4x withheld
+    const gus = await prisma.student.findUniqueOrThrow({ where: { id: ref.gus }, select: { user_id: true } });
+    const a = (await getAssessmentForMarksheet(aId))!;
+
+    // a deactivated student is neither counted nor published
+    await prisma.user.update({ where: { id: gus.user_id }, data: { is_active: false } });
+    expect((await getMarksheet(a, q(), AFTER)).summary.eligible).toBe(1); // bob only
+    expect(await bulkPublishEligible({ assessment_id: aId, actor_id: staffId, today: AFTER })).toEqual({ ok: true, published: 1 });
+    expect((await row("gus")).is_published).toBe(false);
+    await prisma.user.update({ where: { id: gus.user_id }, data: { is_active: true } });
+
+    // the button count matches what is published
+    expect((await getMarksheet(a, q(), AFTER)).summary.eligible).toBe(1); // gus
+    expect(await bulkPublishEligible({ assessment_id: aId, actor_id: staffId, today: AFTER })).toEqual({ ok: true, published: 1 });
+
+    // deliberate withholds, and fee-hold students, were left alone
+    for (const n of ["ann", "cat", "dan", "eve"]) expect((await row(n)).is_published, n).toBe(false);
+    expect((await row("cat")).withhold_reason).toBe("Moderation query");
+    expect((await row("bob")).is_published).toBe(true);
+
     expect(await bulkPublishEligible({ assessment_id: aId, actor_id: staffId, today: AFTER })).toEqual({ ok: true, published: 0 }); // idempotent
     expect(await bulkPublishEligible({ assessment_id: "nope", actor_id: staffId })).toEqual({ ok: false, published: 0 });
+
+    // staff publish the deliberately withheld ones one by one (no fee hold)
+    await grade("ann", 72, { is_published: true });
+    await grade("cat", 80, { is_published: true });
   });
 });
 

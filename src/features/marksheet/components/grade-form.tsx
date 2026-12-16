@@ -157,7 +157,7 @@ function GradeFields({
       </fieldset>
 
       {publishing ? (
-        feeHoldLabel ? (
+        feeHoldLabel || fields.confirm_fee_hold ? (
           <label className="flex items-start gap-2 text-[13px]">
             <input type="checkbox" name="confirm_fee_hold" defaultChecked={defaults.confirm} className="mt-0.5 size-4 accent-[var(--color-accent)]" aria-describedby={fields.confirm_fee_hold ? "confirm-error" : undefined} />
             <span>I understand there is a fee hold and want to publish anyway.</span>

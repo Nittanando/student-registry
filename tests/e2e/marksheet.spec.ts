@@ -82,7 +82,7 @@ test("fee-hold student: live classification, validation, withheld save, publish 
   const d2 = page.getByRole("dialog", { name: "Grade & Result Control" });
   await d2.getByText("Published", { exact: true }).click();
   await d2.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(d2.getByText(/overdue balance of £4500\.00\. Tick the box to publish anyway/)).toBeVisible();
+  await expect(d2.getByText(/overdue balance of £4,500\.00\. Tick the box to publish anyway/)).toBeVisible();
   await expect(page.getByRole("row", { name: /SMS-2026-0002/ })).toContainText("Withheld"); // nothing changed
   await d2.getByLabel(/I understand there is a fee hold/).check();
   await d2.getByRole("button", { name: "Save", exact: true }).click();
@@ -125,7 +125,7 @@ test("no-hold students publish freely; Save & Next walks the list; bulk publish 
   const bulk = page.getByRole("button", { name: /Bulk Publish Eligible/ });
   await expect(bulk).toContainText("(2)");
   await bulk.click();
-  await expect(notice(page, "2 results published. Students with a fee hold were skipped.")).toBeVisible();
+  await expect(notice(page, "2 results published. Fee-hold students and results withheld with a reason were skipped.")).toBeVisible();
   await expect(page.getByRole("row", { name: /Mark Bee/ })).toContainText("Published");
   await expect(page.getByRole("row", { name: /Mark Cee/ })).toContainText("Published");
   await expect(page.getByRole("button", { name: /Bulk Publish Eligible/ })).toBeDisabled(); // nothing left to publish

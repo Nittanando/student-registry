@@ -1,6 +1,7 @@
 import "server-only";
 import { getOverdueBalances } from "@/features/fees/queries";
 import { prisma } from "@/shared/lib/prisma";
+import { gradableWhere } from "./queries";
 import { classify, needsFeeHoldConfirmation, normaliseVisibility } from "./domain";
 
 export type SaveGradeResult =
@@ -66,22 +67,25 @@ export async function saveGrade(input: {
 }
 
 /**
- * Publishes every graded, still-withheld result for the assessment whose student has NO fee hold.
- * Fee-hold students are never touched. Returns how many were published.
+ * Publishes graded, still-withheld results for the assessment that are eligible:
+ *  - the student is on the marksheet (same population as the button count),
+ *  - the student has NO fee hold, and
+ *  - the result has no withhold reason: a reason means staff withheld it on purpose.
+ * Returns how many were published.
  */
 export async function bulkPublishEligible(input: { assessment_id: string; actor_id: string; today?: Date }): Promise<{ ok: boolean; published: number }> {
   const assessment = await prisma.assessment.findFirst({ where: { id: input.assessment_id, is_active: true }, select: { id: true, programme_id: true } });
   if (!assessment) return { ok: false, published: 0 };
   const holds = await getOverdueBalances(assessment.programme_id, input.today);
   const pending = await prisma.grade.findMany({
-    where: { assessment_id: assessment.id, is_active: true, is_published: false },
+    where: { assessment_id: assessment.id, is_active: true, is_published: false, withhold_reason: null, student: gradableWhere(assessment) },
     select: { id: true, student_ref_id: true },
   });
   const ids = pending.filter((g) => !holds.has(g.student_ref_id)).map((g) => g.id);
   if (ids.length === 0) return { ok: true, published: 0 };
   const r = await prisma.grade.updateMany({
-    where: { id: { in: ids }, is_published: false },
-    data: { is_published: true, withhold_reason: null, updated_by: input.actor_id },
+    where: { id: { in: ids }, is_published: false, withhold_reason: null },
+    data: { is_published: true, updated_by: input.actor_id },
   });
   return { ok: true, published: r.count };
 }
