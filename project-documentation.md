@@ -59,6 +59,7 @@ A focused web application designed to manage the core daily operations of a univ
 * **Programmes:** Seed-only via `prisma/seed.ts`; there is no programme CRUD UI.
 * **Recording a payment:** amount (positive, at most 2 decimals), payment date (not in the future) and a unique reference. The fee account row is locked while the balance is checked, so simultaneous payments can never overpay. The mockup's free-text *Notes* field is not implemented: the spec's `Payment` model has no such column.
 * **Ledger filters:** one status select (`All`, `Overdue only`, `Unpaid`, `Partial`, `Paid`). `Overdue only` is sent as `payment_status=OVERDUE` and is equivalent to `overdue_only=true`. Money is calculated in integer pence, so totals never drift.
+* **Registry dashboard (`/staff`):** four KPIs (Total Enrolled, Pending Approvals, Overdue Fee Balance, Active Assessments), a priority triage of overdue accounts (oldest due date first, then largest balance; top 5), the oldest pending self-registrations (top 5) and recent/upcoming assessments. *Active assessment* = active with a deadline that has not passed. An assessment's *expected* submissions = approved students currently `ENROLLED` on its programme; a row shows `N Late` when any active submission is late, otherwise `On track`. Every action deep-links into the matching drawer.
 * **Overdue Flagging:** Highlights accounts on the Registry dashboard when `outstanding_balance > 0` and the fee `due_date` has passed.
 
 ### 4. Assessment Submission
@@ -112,7 +113,7 @@ A focused web application designed to manage the core daily operations of a univ
 | :-- | :--- | :--- | :--- |
 | 1 | `sms_registry_login` | `/login` | ☑ |
 | 2 | `sms_registry_register` | `/register` | ☑ |
-| 3 | `sms_registry_staff_command_dashboard` | `/staff` | ☐ |
+| 3 | `sms_registry_staff_command_dashboard` | `/staff` | ☑ |
 | 4 | `sms_registry_pending_approvals` | `/staff/approvals` | ☑ |
 | 5 | `sms_registry_student_directory` | `/staff/students` | ☑ |
 | 6 | `sms_registry_fees_payments` | `/staff/fees` | ☑ |

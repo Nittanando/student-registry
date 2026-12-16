@@ -68,3 +68,24 @@ export const DEMO = {
   pending: { id: "unapproved@student.edu", pw: "PendingReview!2026" },
   rejected: { id: "rejected@student.edu", pw: "PendingReview!2026" },
 };
+
+/** Inserts an assessment directly (there is no UI for it yet). Returns its id. */
+export async function createAssessment(opts: { title: string; module: string; programme_code?: string; deadline_days: number }) {
+  return withDb(async (p) => {
+    const prog = await p.query("SELECT id FROM programmes WHERE code = $1", [opts.programme_code ?? "BSC-CS"]);
+    const r = await p.query(
+      `INSERT INTO assessments (id, programme_id, title, module, deadline, is_active, created_at, updated_at)
+       VALUES (gen_random_uuid()::text, $1, $2, $3, now() AT TIME ZONE 'UTC' + ($4::int * interval '1 day'), true,
+               now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`,
+      [prog.rows[0].id, opts.title, opts.module, opts.deadline_days],
+    );
+    return r.rows[0].id as string;
+  });
+}
+
+export async function deleteAssessmentsByTitlePrefix(prefix: string) {
+  await withDb(async (p) => {
+    await p.query("DELETE FROM submissions WHERE assessment_id IN (SELECT id FROM assessments WHERE title LIKE $1)", [`${prefix}%`]);
+    await p.query("DELETE FROM assessments WHERE title LIKE $1", [`${prefix}%`]);
+  });
+}
