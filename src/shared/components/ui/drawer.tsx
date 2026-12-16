@@ -29,7 +29,7 @@ export function Drawer({
   const panel = React.useRef<HTMLElement>(null);
 
   React.useEffect(() => {
-    panel.current?.focus();
+    panel.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") router.push(closeHref);
     };

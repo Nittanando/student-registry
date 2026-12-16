@@ -37,7 +37,7 @@ export function RegisterForm({
         </span>
       </Alert>
 
-      <form action={formAction} className="flex flex-col gap-4" noValidate>
+      <form key={JSON.stringify(state.values ?? null)} action={formAction} className="flex flex-col gap-4" noValidate>
         <Field id="full_name" label="Full Name" error={f.full_name}>
           <Input id="full_name" name="full_name" autoComplete="name" defaultValue={v.full_name} required {...invalid("full_name")} />
         </Field>
