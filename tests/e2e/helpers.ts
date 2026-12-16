@@ -29,6 +29,8 @@ export async function deleteUsersByEmailPrefix(prefix: string) {
   await withDb(async (p) => {
     const like = `${prefix}%`;
     const sub = "SELECT s.id FROM students s JOIN users u ON u.id = s.user_id WHERE u.email LIKE $1";
+    await p.query(`DELETE FROM grades WHERE student_ref_id IN (${sub})`, [like]);
+    await p.query(`DELETE FROM submissions WHERE student_ref_id IN (${sub})`, [like]);
     await p.query(`DELETE FROM payments WHERE fee_account_id IN (SELECT id FROM fee_accounts WHERE student_ref_id IN (${sub}))`, [like]);
     await p.query(`DELETE FROM fee_accounts WHERE student_ref_id IN (${sub})`, [like]);
     await p.query("DELETE FROM students WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1)", [like]);
@@ -120,7 +122,26 @@ export async function deleteAssessmentsByTitlePrefix(prefix: string) {
       [`${prefix}%`],
     );
     for (const f of files.rows) rmSync(path.join(uploadDir(), f.stored_path), { force: true });
+    await p.query("DELETE FROM grades WHERE assessment_id IN (SELECT id FROM assessments WHERE title LIKE $1)", [`${prefix}%`]);
     await p.query("DELETE FROM submissions WHERE assessment_id IN (SELECT id FROM assessments WHERE title LIKE $1)", [`${prefix}%`]);
     await p.query("DELETE FROM assessments WHERE title LIKE $1", [`${prefix}%`]);
+  });
+}
+
+/** Inserts an approved, ACTIVE student directly (no fee account), with a fixed Student ID. */
+export async function createActiveStudent(opts: { email: string; full_name: string; student_id: string; programme_code?: string }) {
+  await withDb(async (p) => {
+    const prog = await p.query("SELECT id FROM programmes WHERE code = $1", [opts.programme_code ?? "BSC-CS"]);
+    const hash = bcrypt.hashSync(APPLICANT_PASSWORD, 4);
+    const u = await p.query(
+      `INSERT INTO users (id, email, password_hash, role, account_status, is_active, created_at, updated_at)
+       VALUES (gen_random_uuid()::text, $1, $2, 'STUDENT', 'ACTIVE', true, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`,
+      [opts.email, hash],
+    );
+    await p.query(
+      `INSERT INTO students (id, student_id, user_id, programme_id, full_name, date_of_birth, academic_year, enrolment_status, is_active, created_at, updated_at)
+       VALUES (gen_random_uuid()::text, $1, $2, $3, $4, '2003-08-14', 2099, 'ENROLLED', true, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+      [opts.student_id, u.rows[0].id, prog.rows[0].id, opts.full_name],
+    );
   });
 }
