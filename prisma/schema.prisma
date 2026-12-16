@@ -1,0 +1,281 @@
+// SMS Registry — Prisma schema (Prisma ORM v7)
+//
+// Conventions
+//  - 1:1 snake_case across DB columns, Prisma fields, Zod schemas and payloads.
+//  - Table names are plural snake_case via @@map.
+//  - `Student.student_id` is the human-facing SMS ID (SMS-{YEAR}-{SEQ}); it is NULL
+//    until a student is approved. Relations to a student therefore use
+//    `student_ref_id`, which references the primary key `Student.id`.
+//  - Every model carries the shared audit columns, except `RateLimit`
+//    (ephemeral counters, no audit trail needed).
+//  - Money is Decimal(10,2). Grade `score` is an Int constrained to 0-100 in Zod/domain
+//    code AND by a SQL CHECK constraint added to the migration.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────── Enums ───────────────────────────────
+
+enum UserRole {
+  STAFF
+  STUDENT
+}
+
+enum AccountStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+}
+
+enum EnrolmentStatus {
+  ENROLLED
+  DEFERRED
+  WITHDRAWN
+  COMPLETED
+}
+
+enum GradeClassification {
+  DISTINCTION
+  MERIT
+  PASS
+  FAIL
+}
+
+// ─────────────────────────────── Models ──────────────────────────────
+
+model User {
+  id               String        @id @default(uuid())
+  email            String        @unique
+  password_hash    String
+  role             UserRole
+  account_status   AccountStatus @default(PENDING)
+  /// Internal to Staff only; never shown to the student.
+  rejection_reason String?
+
+  student Student?
+
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  created_by String?
+  updated_at DateTime @updatedAt
+  updated_by String?
+
+  @@index([role, account_status, is_active])
+  @@index([account_status])
+  @@index([is_active])
+  @@map("users")
+}
+
+model Programme {
+  id          String  @id @default(uuid())
+  code        String  @unique
+  name        String
+  tuition_fee Decimal @db.Decimal(10, 2)
+
+  students    Student[]
+  assessments Assessment[]
+
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  created_by String?
+  updated_at DateTime @updatedAt
+  updated_by String?
+
+  @@index([is_active])
+  @@map("programmes")
+}
+
+model Student {
+  id               String          @id @default(uuid())
+  /// SMS-{YEAR}-{SEQ}. NULL until the registration is approved.
+  student_id       String?         @unique
+  user_id          String          @unique
+  programme_id     String
+  full_name        String
+  date_of_birth    DateTime        @db.Date
+  academic_year    Int
+  enrolment_status EnrolmentStatus @default(ENROLLED)
+
+  user        User         @relation(fields: [user_id], references: [id])
+  programme   Programme    @relation(fields: [programme_id], references: [id])
+  fee_account FeeAccount?
+  submissions Submission[]
+  grades      Grade[]
+
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  created_by String?
+  updated_at DateTime @updatedAt
+  updated_by String?
+
+  @@index([user_id])
+  @@index([programme_id])
+  @@index([enrolment_status])
+  @@index([is_active])
+  @@index([programme_id, enrolment_status, is_active])
+  @@index([academic_year, is_active])
+  @@map("students")
+}
+
+/// Atomic per-academic-year counter; avoids COUNT(*)+1 races and deleted-row reuse.
+model StudentIdCounter {
+  id            String @id @default(uuid())
+  academic_year Int    @unique
+  last_sequence Int    @default(0)
+
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  created_by String?
+  updated_at DateTime @updatedAt
+  updated_by String?
+
+  @@map("student_id_counters")
+}
+
+model FeeAccount {
+  id             String   @id @default(uuid())
+  student_ref_id String   @unique
+  total_amount   Decimal  @db.Decimal(10, 2)
+  due_date       DateTime @db.Date
+
+  student  Student   @relation(fields: [student_ref_id], references: [id])
+  payments Payment[]
+
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  created_by String?
+  updated_at DateTime @updatedAt
+  updated_by String?
+
+  @@index([student_ref_id])
+  @@index([due_date])
+  @@index([is_active])
+  @@index([due_date, is_active])
+  @@map("fee_accounts")
+}
+
+/// Append-only in the UI. Corrections are made by voiding (is_active = false,
+/// void_reason, voided_at, updated_by). Balances count is_active = true rows only.
+/// reference_number stays unique even for voided payments.
+model Payment {
+  id               String    @id @default(uuid())
+  fee_account_id   String
+  amount           Decimal   @db.Decimal(10, 2)
+  payment_date     DateTime  @db.Date
+  reference_number String    @unique
+  void_reason      String?
+  voided_at        DateTime?
+
+  fee_account FeeAccount @relation(fields: [fee_account_id], references: [id])
+
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  created_by String?
+  updated_at DateTime @updatedAt
+  updated_by String?
+
+  @@index([fee_account_id])
+  @@index([fee_account_id, is_active])
+  @@index([payment_date])
+  @@map("payments")
+}
+
+model Assessment {
+  id           String   @id @default(uuid())
+  programme_id String
+  title        String
+  /// e.g. "CS101 - Database Systems"
+  module       String
+  deadline     DateTime
+
+  programme   Programme    @relation(fields: [programme_id], references: [id])
+  submissions Submission[]
+  grades      Grade[]
+
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  created_by String?
+  updated_at DateTime @updatedAt
+  updated_by String?
+
+  @@index([programme_id])
+  @@index([deadline])
+  @@index([is_active])
+  @@index([programme_id, deadline, is_active])
+  @@map("assessments")
+}
+
+model Submission {
+  id             String   @id @default(uuid())
+  student_ref_id String
+  assessment_id  String
+  file_name      String
+  /// Randomised UUID filename under UPLOAD_DIR (outside public/).
+  stored_path    String
+  submitted_at   DateTime @default(now())
+  /// Frozen at submission time; never recomputed if the deadline is edited later.
+  is_late        Boolean  @default(false)
+
+  student    Student    @relation(fields: [student_ref_id], references: [id])
+  assessment Assessment @relation(fields: [assessment_id], references: [id])
+
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  created_by String?
+  updated_at DateTime @updatedAt
+  updated_by String?
+
+  @@unique([student_ref_id, assessment_id])
+  @@index([student_ref_id])
+  @@index([assessment_id])
+  @@index([is_late])
+  @@index([is_active])
+  @@index([assessment_id, is_late, is_active])
+  @@map("submissions")
+}
+
+model Grade {
+  id              String              @id @default(uuid())
+  student_ref_id  String
+  assessment_id   String
+  /// 0-100 inclusive; enforced by Zod, domain code and a SQL CHECK in the migration.
+  score           Int
+  classification  GradeClassification
+  is_published    Boolean             @default(false)
+  withhold_reason String?
+
+  student    Student    @relation(fields: [student_ref_id], references: [id])
+  assessment Assessment @relation(fields: [assessment_id], references: [id])
+
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  created_by String?
+  updated_at DateTime @updatedAt
+  updated_by String?
+
+  @@unique([student_ref_id, assessment_id])
+  @@index([student_ref_id])
+  @@index([assessment_id])
+  @@index([is_published])
+  @@index([is_active])
+  @@index([assessment_id, is_published, classification, is_active])
+  @@map("grades")
+}
+
+/// Postgres-backed login/register throttle. Written only through an atomic
+/// INSERT ... ON CONFLICT DO UPDATE via tagged $queryRaw. No audit columns by design.
+/// Keys are namespaced, e.g. "login:ip:<ip>" and "login:email:<email>".
+model RateLimit {
+  key          String   @id
+  attempts     Int      @default(0)
+  window_start DateTime @default(now())
+
+  @@index([window_start])
+  @@map("rate_limits")
+}

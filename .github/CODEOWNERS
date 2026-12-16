@@ -1,0 +1,14 @@
+# Only the sensitive paths below need owner review. A catch-all "*" line is deliberately absent so ordinary agent PRs can auto-merge.
+/.github/                 @Nittanando
+/.claude/                 @Nittanando
+/.githooks/               @Nittanando
+/AGENTS.md                @Nittanando
+/CLAUDE.md                @Nittanando
+/prisma/                  @Nittanando
+/prisma.config.ts         @Nittanando
+/next.config.ts           @Nittanando
+/package.json             @Nittanando
+/package-lock.json        @Nittanando
+/src/shared/lib/          @Nittanando
+/src/features/auth/       @Nittanando
+/src/app/api/             @Nittanando

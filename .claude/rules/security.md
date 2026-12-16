@@ -1,0 +1,13 @@
+---
+paths:
+  - "src/shared/lib/**"
+  - "src/features/auth/**"
+  - "src/features/assessments/**"
+  - "src/app/api/**"
+  - "prisma/**"
+---
+- Verify the password before checking `account_status`. `REJECTED` login and re-registration show only: "Your registration was not approved. Please contact the Registry Office." `rejection_reason` is staff-internal.
+- Rate limit `/login` and `/register`: 10 attempts / 15 min, separate IP and email keys, atomic `INSERT ... ON CONFLICT DO UPDATE` via tagged `$queryRaw`.
+- Uploads: check magic bytes (`%PDF-`, `PK\x03\x04`), enforce `MAX_FILE_SIZE_MB`, store outside `public/` under UUID names, serve only through the authenticated download route.
+- Sessions: `jose`-signed HttpOnly, SameSite=Lax cookies; `password_hash` never selected by default.
+- Never edit an applied migration. Add a new one. Only Claude Code creates migrations.

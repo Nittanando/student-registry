@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+branch=$(git symbolic-ref --short HEAD 2>/dev/null || echo "")
+if [[ "$branch" == "main" || "$branch" == "dev" ]] && [[ "${OWNER_COMMIT:-}" != "1" ]]; then
+  echo "pre-commit: commits on '$branch' are not allowed. Use your own branch (claude/<task> or agy/<task>). Owner only: OWNER_COMMIT=1 git commit." >&2
+  exit 1
+fi
+npm run --silent typecheck
+npm run --silent lint
