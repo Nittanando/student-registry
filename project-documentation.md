@@ -72,6 +72,9 @@ A focused web application designed to manage the core daily operations of a univ
   * Accepts late submissions after the deadline with a prominent visual **Late** flag for staff review.
   * `is_late` is **frozen at submission time** and is never recomputed if the deadline is edited later.
 * **Create & Edit:** Staff create and edit assessments in a drawer. `programme_id` cannot be changed once any submission exists.
+  * **Replacement rule:** a student may replace their file any time before the deadline. After the deadline a *first* (late) submission is still accepted, but an existing submission is final, so a late re-upload can never turn an on-time submission into a late one. Replacing locks the submission row, so overlapping replacements never orphan a file, and the replaced file is deleted from disk.
+  * **Deadlines are UTC** (the drawer's date-time input is read as UTC). A submission exactly at the deadline is on time.
+  * **Staff inspector:** the submissions drawer filters All / On Time / Late Only / Missing. *Missing* = students currently `ENROLLED` on the programme with no active submission. Late rows show how late (`LATE · 9h 16m`).
 
 ### 5. Marksheet & Results
 
@@ -117,7 +120,7 @@ A focused web application designed to manage the core daily operations of a univ
 | 4 | `sms_registry_pending_approvals` | `/staff/approvals` | ☑ |
 | 5 | `sms_registry_student_directory` | `/staff/students` | ☑ |
 | 6 | `sms_registry_fees_payments` | `/staff/fees` | ☑ |
-| 7 | `sms_registry_assessments_submissions` | `/staff/assessments` | ☐ |
+| 7 | `sms_registry_assessments_submissions` | `/staff/assessments` | ☑ |
 | 8 | `sms_registry_marksheet_grades` | `/staff/marksheet` | ☐ |
 | 9 | `sms_student_portal_overview` | `/student` | ☐ |
 | 10 | `sms_student_portal_fees_payments` | `/student/fees` | ☐ |
@@ -308,7 +311,7 @@ Money fields are `Decimal(10,2)`. Primary keys are UUID strings.
 
 ### File Upload Security
 
-* **Magic-Byte Inspection:** Validates actual file headers (`%PDF-` for PDF, `PK\x03\x04` for DOCX) on the server rather than trusting file extensions or client MIME types.
+* **Magic-Byte Inspection:** Validates actual file headers (`%PDF-` for PDF, `PK\x03\x04` for DOCX) on the server rather than trusting file extensions or client MIME types. A DOCX must also contain `[Content_Types].xml` and a `word/` entry, so a plain ZIP, XLSX or PPTX renamed to `.docx` is rejected, and the extension must agree with the detected content. Client file names are sanitised and only used for display and `Content-Disposition`.
 * **Size Enforcement:** Enforces `MAX_FILE_SIZE_MB` before persisting files.
 * **Non-Public Storage:** Uploaded files are stored outside `public/` (e.g., `./uploads/`) with randomized UUID filenames to prevent path traversal and direct URL guessing.
 * **Authenticated Downloads:** Files are served exclusively through `/api/submissions/[id]/download` after verifying the requester is `STAFF` or the owning `STUDENT`, with `Content-Disposition: attachment`.
