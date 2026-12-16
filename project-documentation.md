@@ -31,6 +31,9 @@ A focused web application designed to manage the core daily operations of a univ
 * **Rejection:** Staff can reject a pending registration from `/staff/approvals` with an optional `rejection_reason` (stored on `User`, **internal to Staff only**, never shown to the student). A `REJECTED` user can be re-approved from the Rejected tab.
   * Login verifies the password **first**, then checks `account_status`, so account state is never revealed to someone who does not know the password.
   * `REJECTED` logins, and re-registration attempts with a rejected email, both show: *"Your registration was not approved. Please contact the Registry Office."*
+* **Sign-in identifier:** users sign in with their **email or Student ID** (`SMS-YYYY-NNNN`, case-insensitive). The login screen has no "Forgot password?" link, since password reset is out of scope.
+* **Registration inputs:** password 10–72 bytes with at least one letter and one number (bcrypt cost 12); date of birth must make the applicant 14–100 years old. `academic_year` stores the **start year** (`2026` = "2026/2027"), which is also the year in the generated Student ID. Self-registration offers the current and next academic year (years begin in September).
+* **Demo accounts:** `prisma/seed.ts` creates them (idempotent; refuses to run in production). The "Quick Demo Access" panel on `/login` only appears when `DEMO_MODE="true"`, so the publicly documented demo passwords are never sent to the browser otherwise.
 * **Out of scope for V1:** password reset.
 * **Quick Demo Login:** The `/login` page includes a convenient demo account selector for testing Staff and Student scenarios (including active, overdue, withheld-result, and pending-approval states).
 
@@ -99,8 +102,8 @@ A focused web application designed to manage the core daily operations of a univ
 
 | # | Mockup screen | Target route | Status |
 | :-- | :--- | :--- | :--- |
-| 1 | `sms_registry_login` | `/login` | ☐ |
-| 2 | `sms_registry_register` | `/register` | ☐ |
+| 1 | `sms_registry_login` | `/login` | ☑ |
+| 2 | `sms_registry_register` | `/register` | ☑ |
 | 3 | `sms_registry_staff_command_dashboard` | `/staff` | ☐ |
 | 4 | `sms_registry_pending_approvals` | `/staff/approvals` | ☐ |
 | 5 | `sms_registry_student_directory` | `/staff/students` | ☐ |
@@ -217,6 +220,7 @@ Each vertical inside `src/features/<feature>/` follows a consistent internal lay
 * `queries.ts` — Paginated, filtered Prisma read queries (scoped to `is_active: true`).
 * `domain.ts` — Pure, framework-free TypeScript business logic.
 * `schema.ts` — Zod validation schemas using `snake_case` keys.
+* `service.ts` — (when a mutation needs it) database logic kept free of Next.js APIs so it can be integration-tested; `actions.ts` stays a thin wrapper (cookies, headers, redirects).
 * `domain.test.ts` — Colocated Vitest unit tests.
 * `components/` — Feature-specific React components.
 
