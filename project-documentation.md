@@ -35,6 +35,8 @@ A focused web application designed to manage the core daily operations of a univ
 * **Registration inputs:** password 10–72 bytes with at least one letter and one number (bcrypt cost 12); date of birth must make the applicant 14–100 years old. `academic_year` stores the **start year** (`2026` = "2026/2027"), which is also the year in the generated Student ID. Self-registration offers the current and next academic year (years begin in September).
 * **Demo accounts:** `prisma/seed.ts` creates them (idempotent; refuses to run in production). The "Quick Demo Access" panel on `/login` only appears when `DEMO_MODE="true"`, so the publicly documented demo passwords are never sent to the browser otherwise.
 * **Out of scope for V1:** password reset.
+* **Approval:** approving runs in **one database transaction**: the status flips to `ACTIVE` (a conditional update, so two staff approving the same applicant at once yields exactly one winner), the Student ID is taken from the atomic per-year counter (unique and contiguous; a rollback also rolls the counter back), and the programme fee account is created. The review drawer previews the next ID (`SMS-YYYY-NNNN`) and the fee without reserving anything.
+* **Fee due date:** the spec does not define one, so a new fee account is due **30 days after approval/enrolment** (`FEE_DUE_DAYS` in `src/features/fees/domain.ts`).
 * **Quick Demo Login:** The `/login` page includes a convenient demo account selector for testing Staff and Student scenarios (including active, overdue, withheld-result, and pending-approval states).
 
 ### 2. Student Enrolment
@@ -105,7 +107,7 @@ A focused web application designed to manage the core daily operations of a univ
 | 1 | `sms_registry_login` | `/login` | ☑ |
 | 2 | `sms_registry_register` | `/register` | ☑ |
 | 3 | `sms_registry_staff_command_dashboard` | `/staff` | ☐ |
-| 4 | `sms_registry_pending_approvals` | `/staff/approvals` | ☐ |
+| 4 | `sms_registry_pending_approvals` | `/staff/approvals` | ☑ |
 | 5 | `sms_registry_student_directory` | `/staff/students` | ☐ |
 | 6 | `sms_registry_fees_payments` | `/staff/fees` | ☐ |
 | 7 | `sms_registry_assessments_submissions` | `/staff/assessments` | ☐ |
@@ -150,7 +152,7 @@ All list queries accept base parameters (`page`, `limit`, `search`, `sort_by`, `
 | Module / Table | Filter Parameters |
 | :--- | :--- |
 | **Students** | `search` (name, email, `student_id`), `programme_id`, `academic_year`, `enrolment_status`, `is_active` |
-| **Pending Approvals** | `search` (name, email), `account_status` (`PENDING`, `REJECTED`) |
+| **Pending Approvals** | `search` (name, email), `account_status` (`PENDING`, `REJECTED`), `programme_id` |
 | **Fees & Payments** | `search` (student name, `student_id`), `programme_id`, `overdue_only` (boolean), `payment_status` (`PAID`, `PARTIAL`, `UNPAID`) |
 | **Assessments** | `search` (title, module), `programme_id`, `status` (`OPEN`, `PAST_DEADLINE`) |
 | **Submissions** | `assessment_id`, `programme_id`, `is_late` (boolean), `search` (student name, `student_id`) |
