@@ -27,7 +27,7 @@ if (tool === "Bash") {
   }
   if (/\bgit\s+(checkout|switch)\s+(-[bBcC]\s+\S+\s+)?(main|master)\b/.test(git)) block("do not work on main");
   if (/\bgit\s+merge\b/.test(git)) block("merge through pull requests, not locally");
-  if (/OWNER_COMMIT/.test(cmd)) block("OWNER_COMMIT is reserved for the human owner");
+  if (/OWNER_COMMIT|SKIP_VERIFY/.test(cmd)) block("OWNER_COMMIT and SKIP_VERIFY are reserved for the human owner");
   if (/--no-verify|--no-gpg-sign/.test(cmd)) block("do not skip hooks");
   if (/dangerously-skip-permissions|--yolo/.test(cmd)) block("permission checks must stay on");
   if (/\b(cat|less|more|head|tail|cp|mv|source|\.)\s+[^|;&]*\.env(\s|$|\.(?!example))/.test(cmd)) block(".env is off limits");

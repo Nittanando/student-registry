@@ -26,12 +26,21 @@ A focused web application designed to manage the core daily operations of a univ
 
 * **Role-Based Access Control (RBAC):** Supports two roles—`STAFF` (Registry Administrator) and `STUDENT`.
 * **Staff-Initiated Enrolment:** Registry staff can register students directly. Staff-created accounts are immediately `ACTIVE`, receive an auto-generated Student ID, and are assigned their programme fee upon creation.
+  * Staff set the student's **initial password** in the Enrol drawer (same password policy as self-registration) and share it securely; password reset is out of scope. The whole enrolment (user, student, Student ID, fee account) is one transaction.
+  * **Edit Record** changes name, date of birth and email only. **Programme and academic year are fixed after enrolment**, because they determine the Student ID and the fee.
+  * Enrolment status is changed from the student's drawer (`ENROLLED`, `DEFERRED`, `WITHDRAWN`, `COMPLETED`).
+  * The directory lists approved students only; pending and rejected applicants stay in the approval queue. **Fee Holds** counts accounts whose balance is above zero after the due date.
 * **Student Self-Registration:** Prospective students can submit a registration request. Self-registered accounts are created in a `PENDING` state and cannot log in until reviewed and approved by Registry staff.
   * Student IDs and fee accounts are generated **only upon Staff approval**, preventing unverified signups from consuming sequential IDs or cluttering the fee ledger.
 * **Rejection:** Staff can reject a pending registration from `/staff/approvals` with an optional `rejection_reason` (stored on `User`, **internal to Staff only**, never shown to the student). A `REJECTED` user can be re-approved from the Rejected tab.
   * Login verifies the password **first**, then checks `account_status`, so account state is never revealed to someone who does not know the password.
   * `REJECTED` logins, and re-registration attempts with a rejected email, both show: *"Your registration was not approved. Please contact the Registry Office."*
+* **Sign-in identifier:** users sign in with their **email or Student ID** (`SMS-YYYY-NNNN`, case-insensitive). The login screen has no "Forgot password?" link, since password reset is out of scope.
+* **Registration inputs:** password 10–72 bytes with at least one letter and one number (bcrypt cost 12); date of birth must make the applicant 14–100 years old. `academic_year` stores the **start year** (`2026` = "2026/2027"), which is also the year in the generated Student ID. Self-registration offers the current and next academic year (years begin in September).
+* **Demo accounts:** `prisma/seed.ts` creates them (idempotent; refuses to run in production). The "Quick Demo Access" panel on `/login` only appears when `DEMO_MODE="true"`, so the publicly documented demo passwords are never sent to the browser otherwise.
 * **Out of scope for V1:** password reset.
+* **Approval:** approving runs in **one database transaction**: the status flips to `ACTIVE` (a conditional update, so two staff approving the same applicant at once yields exactly one winner), the Student ID is taken from the atomic per-year counter (unique and contiguous; a rollback also rolls the counter back), and the programme fee account is created. The review drawer previews the next ID (`SMS-YYYY-NNNN`) and the fee without reserving anything.
+* **Fee due date:** the spec does not define one, so a new fee account is due **30 days after approval/enrolment** (`FEE_DUE_DAYS` in `src/features/fees/domain.ts`).
 * **Quick Demo Login:** The `/login` page includes a convenient demo account selector for testing Staff and Student scenarios (including active, overdue, withheld-result, and pending-approval states).
 
 ### 2. Student Enrolment
@@ -48,6 +57,9 @@ A focused web application designed to manage the core daily operations of a univ
 * **Real-Time Balances:** Dynamically calculates total billed, total paid, and outstanding balance. **Only payments with `is_active = true` are counted** for balances, overpayment checks and overdue flags.
 * **Append-Only Ledger:** Payments cannot be edited or hard-deleted in the UI. Corrections use a staff-only **Void Payment** action in the payment drawer that requires a reason and sets `is_active = false`, `void_reason`, `voided_at` and `updated_by`. `reference_number` stays unique even for voided payments, so a reference can never be reused. Voiding can flip an account back to overdue.
 * **Programmes:** Seed-only via `prisma/seed.ts`; there is no programme CRUD UI.
+* **Recording a payment:** amount (positive, at most 2 decimals), payment date (not in the future) and a unique reference. The fee account row is locked while the balance is checked, so simultaneous payments can never overpay. The mockup's free-text *Notes* field is not implemented: the spec's `Payment` model has no such column.
+* **Ledger filters:** one status select (`All`, `Overdue only`, `Unpaid`, `Partial`, `Paid`). `Overdue only` is sent as `payment_status=OVERDUE` and is equivalent to `overdue_only=true`. Money is calculated in integer pence, so totals never drift.
+* **Registry dashboard (`/staff`):** four KPIs (Total Enrolled, Pending Approvals, Overdue Fee Balance, Active Assessments), a priority triage of overdue accounts (oldest due date first, then largest balance; top 5), the oldest pending self-registrations (top 5) and recent/upcoming assessments. *Active assessment* = active with a deadline that has not passed. An assessment's *expected* submissions = approved students currently `ENROLLED` on its programme; a row shows `N Late` when any active submission is late, otherwise `On track`. Every action deep-links into the matching drawer.
 * **Overdue Flagging:** Highlights accounts on the Registry dashboard when `outstanding_balance > 0` and the fee `due_date` has passed.
 
 ### 4. Assessment Submission
@@ -60,6 +72,11 @@ A focused web application designed to manage the core daily operations of a univ
   * Accepts late submissions after the deadline with a prominent visual **Late** flag for staff review.
   * `is_late` is **frozen at submission time** and is never recomputed if the deadline is edited later.
 * **Create & Edit:** Staff create and edit assessments in a drawer. `programme_id` cannot be changed once any submission exists.
+  * **Replacement rule:** a student may replace their file any time before the deadline. After the deadline a *first* (late) submission is still accepted, but an existing submission is final, so a late re-upload can never turn an on-time submission into a late one. Replacing locks the submission row, so overlapping replacements never orphan a file, and the replaced file is deleted from disk.
+  * **Deadlines are UTC** (the drawer's date-time input is read as UTC). A submission exactly at the deadline is on time.
+  * **Concurrency:** editing an assessment locks its row and submitting takes a shared lock on it, so a programme change can never slip in beside a new submission, and a deadline edit is always seen by the submit that follows it.
+  * **Inspector URL params:** `filter` (`all|ontime|late|missing`), `sq` (student search) and `spage`. `sq` is used because `search` already filters the assessments table. The spec's `is_late=true|false` is accepted as an alias for `filter=late|ontime`.
+  * **Staff inspector:** the submissions drawer filters All / On Time / Late Only / Missing. *Missing* = students currently `ENROLLED` on the programme with no active submission. Late rows show how late (`LATE · 9h 16m`).
 
 ### 5. Marksheet & Results
 
@@ -72,6 +89,24 @@ A focused web application designed to manage the core daily operations of a univ
 * **Publish / Withhold Controls:** Staff can publish or withhold results per student (with an optional `withhold_reason`, such as an overdue fee hold).
 * **Controlled Visibility:** Students can only view grades and classifications once their results have been explicitly published.
 * **Upsert & Edit:** Grades are upserted on `[student_ref_id, assessment_id]`. Staff can edit score, publish/withhold status and `withhold_reason`, **including after publication**; `updated_by` records who changed it.
+
+* **Implementation notes (marksheet screen):**
+  * Classification is always derived on the server from the score; any client value is ignored. Scores must be whole numbers `0–100`.
+  * **Fee hold** = outstanding balance above zero after the due date (active payments only). Publishing for such a student needs an explicit confirmation tick; withholding never does. A published result clears its `withhold_reason`.
+  * **Bulk Publish Eligible** publishes only graded, withheld results that have **no withhold reason** (a reason means staff withheld it on purpose) for students **without a fee hold** who are still on the marksheet. The button count uses the same rule. It is safe to repeat.
+  * The marksheet lists students of the assessment's programme who are `ENROLLED`/`COMPLETED`, plus anyone (e.g. deferred or withdrawn) who already submitted or was graded, so existing work never disappears.
+  * URL params: `assessment_id`, `programme_id`, `classification`, `is_published=true|false`, `search`, `fee_hold=1`, `page`, `limit`, `drawer=grade&id=<student>`.
+
+
+### Student portal (implementation notes)
+
+* **Ownership comes from the session, never from the URL.** Every student query takes the signed-in student's primary key; there is no `student_id` parameter anywhere, and tampered params are ignored.
+* **Fees:** students see only **active** payments ("Verified"). Voided payments and their staff-only reasons are never sent to the student. The mockup's term filter is replaced by a reference-number search (the data model has no terms).
+* **Marksheet:** only `is_published` grades are selected; a withheld grade's score, title and reason are never read. The student only sees how many results are withheld. The mockup's academic-year filter is omitted (assessments have no academic year). The date column is labelled "Last Updated" because `Grade` has no `published_at`.
+* **Upload (`/student/assessments?drawer=submit&id=<assessment>`):** the student is always the signed-in one; the only identifier taken from the form is the assessment, which the service checks belongs to the student's programme. `File.size` is checked before the file is read, then the real bytes are validated (PDF / DOCX). Replace until the deadline; a first submission after the deadline is accepted and marked late; an existing submission is final after the deadline.
+* **Body size limit:** Server Actions default to a 1 MB request body, so `next.config.ts` sets `experimental.serverActions.bodySizeLimit` to `MAX_FILE_SIZE_MB + 1` MB (default 11 MB; the extra MB covers multipart overhead). **Trade-off:** the limit is global, so it also applies to the anonymous `loginAction` and `registerAction`: anyone can make the server parse a request body up to that size before the rate limiter runs. The alternative is a Route Handler for uploads under `src/app/api/` with its own size check, keeping Server Actions at 1 MB; this implementation chose the simpler global limit and flags the choice for the owner.
+* **Seed:** adds 9 demo assessments, 6 real sample PDFs written to `UPLOAD_DIR`, and 6 grades (David: three published, one withheld; Priya: two withheld for the fee hold). Re-running the seed creates nothing twice.
+* **Overview:** "Action Required" lists open assessments of the student's own programme that they have not yet submitted for.
 
 ---
 
@@ -99,18 +134,18 @@ A focused web application designed to manage the core daily operations of a univ
 
 | # | Mockup screen | Target route | Status |
 | :-- | :--- | :--- | :--- |
-| 1 | `sms_registry_login` | `/login` | ☐ |
-| 2 | `sms_registry_register` | `/register` | ☐ |
-| 3 | `sms_registry_staff_command_dashboard` | `/staff` | ☐ |
-| 4 | `sms_registry_pending_approvals` | `/staff/approvals` | ☐ |
-| 5 | `sms_registry_student_directory` | `/staff/students` | ☐ |
-| 6 | `sms_registry_fees_payments` | `/staff/fees` | ☐ |
-| 7 | `sms_registry_assessments_submissions` | `/staff/assessments` | ☐ |
-| 8 | `sms_registry_marksheet_grades` | `/staff/marksheet` | ☐ |
-| 9 | `sms_student_portal_overview` | `/student` | ☐ |
-| 10 | `sms_student_portal_fees_payments` | `/student/fees` | ☐ |
-| 11 | `sms_student_portal_assessments` | `/student/assessments` | ☐ |
-| 12 | `sms_student_portal_my_marksheet` | `/student/marksheet` | ☐ |
+| 1 | `sms_registry_login` | `/login` | ☑ |
+| 2 | `sms_registry_register` | `/register` | ☑ |
+| 3 | `sms_registry_staff_command_dashboard` | `/staff` | ☑ |
+| 4 | `sms_registry_pending_approvals` | `/staff/approvals` | ☑ |
+| 5 | `sms_registry_student_directory` | `/staff/students` | ☑ |
+| 6 | `sms_registry_fees_payments` | `/staff/fees` | ☑ |
+| 7 | `sms_registry_assessments_submissions` | `/staff/assessments` | ☑ |
+| 8 | `sms_registry_marksheet_grades` | `/staff/marksheet` | ☑ |
+| 9 | `sms_student_portal_overview` | `/student` | ☑ |
+| 10 | `sms_student_portal_fees_payments` | `/student/fees` | ☑ |
+| 11 | `sms_student_portal_assessments` | `/student/assessments` | ☑ |
+| 12 | `sms_student_portal_my_marksheet` | `/student/marksheet` | ☑ |
 
 ---
 
@@ -147,7 +182,7 @@ All list queries accept base parameters (`page`, `limit`, `search`, `sort_by`, `
 | Module / Table | Filter Parameters |
 | :--- | :--- |
 | **Students** | `search` (name, email, `student_id`), `programme_id`, `academic_year`, `enrolment_status`, `is_active` |
-| **Pending Approvals** | `search` (name, email), `account_status` (`PENDING`, `REJECTED`) |
+| **Pending Approvals** | `search` (name, email), `account_status` (`PENDING`, `REJECTED`), `programme_id` |
 | **Fees & Payments** | `search` (student name, `student_id`), `programme_id`, `overdue_only` (boolean), `payment_status` (`PAID`, `PARTIAL`, `UNPAID`) |
 | **Assessments** | `search` (title, module), `programme_id`, `status` (`OPEN`, `PAST_DEADLINE`) |
 | **Submissions** | `assessment_id`, `programme_id`, `is_late` (boolean), `search` (student name, `student_id`) |
@@ -217,6 +252,7 @@ Each vertical inside `src/features/<feature>/` follows a consistent internal lay
 * `queries.ts` — Paginated, filtered Prisma read queries (scoped to `is_active: true`).
 * `domain.ts` — Pure, framework-free TypeScript business logic.
 * `schema.ts` — Zod validation schemas using `snake_case` keys.
+* `service.ts` — (when a mutation needs it) database logic kept free of Next.js APIs so it can be integration-tested; `actions.ts` stays a thin wrapper (cookies, headers, redirects).
 * `domain.test.ts` — Colocated Vitest unit tests.
 * `components/` — Feature-specific React components.
 
@@ -295,7 +331,7 @@ Money fields are `Decimal(10,2)`. Primary keys are UUID strings.
 
 ### File Upload Security
 
-* **Magic-Byte Inspection:** Validates actual file headers (`%PDF-` for PDF, `PK\x03\x04` for DOCX) on the server rather than trusting file extensions or client MIME types.
+* **Magic-Byte Inspection:** Validates actual file headers (`%PDF-` for PDF, `PK\x03\x04` for DOCX) on the server rather than trusting file extensions or client MIME types. A DOCX must also contain `[Content_Types].xml` and a `word/` entry, so a plain ZIP, XLSX or PPTX renamed to `.docx` is rejected, and the extension must agree with the detected content. Client file names are sanitised and only used for display and `Content-Disposition`.
 * **Size Enforcement:** Enforces `MAX_FILE_SIZE_MB` before persisting files.
 * **Non-Public Storage:** Uploaded files are stored outside `public/` (e.g., `./uploads/`) with randomized UUID filenames to prevent path traversal and direct URL guessing.
 * **Authenticated Downloads:** Files are served exclusively through `/api/submissions/[id]/download` after verifying the requester is `STAFF` or the owning `STUDENT`, with `Content-Disposition: attachment`.
